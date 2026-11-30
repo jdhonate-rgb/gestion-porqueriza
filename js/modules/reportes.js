@@ -171,7 +171,9 @@ export async function render({ root, perfil }) {
       ['liquidacion_descuentos','Descuentos liquidación'],['alimentos','Alimentos'],['proveedores_alimento','Proveedores alimento'],
       ['bodega_stock','Existencias bodega'],['cobro_visitas','Visitas de cobro'],['cobro_ruta_dia','Cobros por ruta y día'],
     ];
-    const xml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+    const xml = (v) => String(v ?? '')
+      .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g, '')
+      .replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
     const valor = (v) => v && typeof v === 'object' ? JSON.stringify(v) : v;
     const col = (n) => { let s=''; while(n){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=Math.floor((n-1)/26);}return s; };
     const hojaXml = (filas) => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
@@ -204,8 +206,15 @@ export async function render({ root, perfil }) {
         for(const [tabla,nombre] of tablas){
           const registros=[]; let desde=0;
           for(;;){const lote=await q(db.from(tabla).select('*').range(desde,desde+999));registros.push(...lote);if(lote.length<1000)break;desde+=1000;}
-          const columnas=[...new Set(registros.flatMap(r=>Object.keys(r)))], filas=[columnas,...registros.map(r=>columnas.map(c=>valor(r[c])))];
+          const columnas=[...new Set(registros.flatMap(r=>Object.keys(r)))];
+          if(columnas.length>16384) throw new Error('La tabla '+nombre+' supera el límite de columnas de Excel.');
+          const filas=[columnas,...registros.map(r=>columnas.map(c=>valor(r[c])))];
           if(filas.length>1048576) throw new Error('La tabla '+nombre+' supera el límite de filas de Excel.');
+          for(let ri=0;ri<filas.length;ri++) for(let ci=0;ci<filas[ri].length;ci++) {
+            const celda=filas[ri][ci];
+            if(celda!==null && celda!==undefined && String(celda).length>32767)
+              throw new Error('Un campo de la tabla '+nombre+' supera el límite de texto permitido por Excel (32.767 caracteres).');
+          }
           hojas.push({nombre,filas}); resumen.push([nombre,registros.length,'Exportada']);
           est.textContent='Preparando '+nombre+': '+registros.length.toLocaleString('es-CO')+' registros…';
         }
