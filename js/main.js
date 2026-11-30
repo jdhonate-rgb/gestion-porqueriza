@@ -185,7 +185,7 @@ async function ruta(primera = false) {
   root.innerHTML = '<p class="cargando" role="status">Cargando…</p>';
 
   try {
-    if (item.mod) { const mod = await cargarModulo(item.mod); await mod.render({ root, perfil }); }
+    if (item.mod) { const mod = await cargarModulo(item.mod); if (mi !== rutaId) return; await mod.render({ root, perfil }); }
     else renderPronto({ root, item });
   } catch (e) {
     if (mi !== rutaId) return;
