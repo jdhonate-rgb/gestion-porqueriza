@@ -1,10 +1,10 @@
 /* Compra de alimento: toda compra entra a bodega y se paga completa. */
-const PAGE_SIZE = 200;
-
 import {
   db, q, money, num, fdate, today, esc, errMsg, toast, modal, errorHtml, loading,
   bindMoney, readMoney, setMoney, withBusy, showError, confirmar,
 } from '../lib.js';
+
+const PAGE_SIZE = 200;
 
 const METODO = { efectivo: 'Efectivo', transferencia: 'Transferencia' };
 
@@ -54,7 +54,7 @@ export async function render({ root }) {
     if (!st.hasMore) return;
     const mi = ++carga;
     try {
-      const filas = await q(db.from(compras_alimento).select(id,fecha,alimento_id,proveedor_id,cantidad,valor_unitario,total,metodo_pago,observacion).order('fecha', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(st.offset, st.offset + PAGE_SIZE - 1));
+      const filas = await q(db.from('compras_alimento').select('id,fecha,alimento_id,proveedor_id,cantidad,valor_unitario,total,metodo_pago,observacion').order('fecha', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(st.offset, st.offset + PAGE_SIZE - 1));
       if (mi !== carga) return;
       st.filas.push(...filas); st.offset += filas.length; st.hasMore = filas.length === PAGE_SIZE;
       pintarLista();
