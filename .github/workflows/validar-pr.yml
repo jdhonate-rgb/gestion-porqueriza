@@ -1,0 +1,33 @@
+name: Validar cambios de la aplicación
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "js/**/*.js"
+      - ".github/workflows/validar-pr.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validar-sintaxis:
+    name: Validar sintaxis JavaScript
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Comprobar todos los archivos JavaScript
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' archivo; do
+            echo "Validando: $archivo"
+            node --input-type=module --check < "$archivo"
+          done < <(find js -type f -name '*.js' -print0)

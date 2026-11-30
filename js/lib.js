@@ -194,8 +194,16 @@ export function confirmar({ titulo, texto, boton = 'Eliminar' }) {
     });
     const fondo = m.el.closest('.modal-fondo');
     m.el.querySelector('#btn-confirmar').addEventListener('click', () => { respondido = true; resolve(true); m.close(); });
-    new MutationObserver(() => { if (!fondo.isConnected && !respondido) { respondido = true; resolve(false); } })
-      .observe(document.body, { childList: true });
+    const observador = new MutationObserver(() => {
+      if (!fondo.isConnected) {
+        observador.disconnect();
+        if (!respondido) {
+          respondido = true;
+          resolve(false);
+        }
+      }
+    });
+    observador.observe(document.body, { childList: true });
   });
 }
 
