@@ -1,4 +1,6 @@
 /* Compra de alimento: toda compra entra a bodega y se paga completa. */
+const PAGE_SIZE = 200;
+
 import {
   db, q, money, num, fdate, today, esc, errMsg, toast, modal, errorHtml, loading,
   bindMoney, readMoney, setMoney, withBusy, showError, confirmar,
@@ -7,7 +9,7 @@ import {
 const METODO = { efectivo: 'Efectivo', transferencia: 'Transferencia' };
 
 export async function render({ root }) {
-  const st = { filas: [], alimentos: [], proveedores: [], fAli: '', fProv: '', mes: '' };
+  const st = { filas: [], alimentos: [], proveedores: [], fAli: '', fProv: '', mes: '', offset: 0, hasMore: false };
   let carga = 0;
   root.innerHTML = `
     <header class="page-head">
@@ -22,6 +24,7 @@ export async function render({ root }) {
   root.querySelector('#btn-nueva').addEventListener('click', () => abrir());
   panel.addEventListener('click', (e) => {
     if (e.target.closest('[data-reintentar]')) { cargar(); return; }
+    if (e.target.closest('[data-cargar-anteriores]')) { cargarAnteriores(); return; }
     const b = e.target.closest('[data-op]');
     if (!b) return;
     const c = st.filas.find((x) => x.id === b.dataset.id);
@@ -38,15 +41,26 @@ export async function render({ root }) {
     panel.innerHTML = loading();
     try {
       const [filas, ali, prov] = await Promise.all([
-        q(db.from('compras_alimento').select('id,fecha,alimento_id,proveedor_id,cantidad,valor_unitario,total,metodo_pago,observacion').order('fecha', { ascending: false }).order('created_at', { ascending: false })),
+        q(db.from('compras_alimento').select('id,fecha,alimento_id,proveedor_id,cantidad,valor_unitario,total,metodo_pago,observacion').order('fecha', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(0, PAGE_SIZE - 1)),
         q(db.from('alimentos').select('id,nombre,unidad').eq('activo', true).order('id')),
         q(db.from('proveedores_alimento').select('id,nombre').eq('activo', true).order('id')),
       ]);
       if (mi !== carga) return;
-      st.filas = filas; st.alimentos = ali; st.proveedores = prov;
+      st.filas = filas; st.offset = filas.length; st.hasMore = filas.length === PAGE_SIZE; st.alimentos = ali; st.proveedores = prov;
       pintar();
     } catch (e) { if (mi === carga) panel.innerHTML = errorHtml(e); }
   }
+  async function cargarAnteriores() {
+    if (!st.hasMore) return;
+    const mi = ++carga;
+    try {
+      const filas = await q(db.from(compras_alimento).select(id,fecha,alimento_id,proveedor_id,cantidad,valor_unitario,total,metodo_pago,observacion).order('fecha', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(st.offset, st.offset + PAGE_SIZE - 1));
+      if (mi !== carga) return;
+      st.filas.push(...filas); st.offset += filas.length; st.hasMore = filas.length === PAGE_SIZE;
+      pintarLista();
+    } catch (e) { toast(e.message || 'No se pudieron cargar registros anteriores', 'mal'); }
+  }
+  const paginacionHtml = () => '<div class="acciones-form"><p class="obs">Mostrando ' + st.filas.length + ' registros cargados. Los filtros y totales corresponden a estos registros; carga anteriores para consultar más.</p>' + (st.hasMore ? '<button type="button" class="btn btn-suave" data-cargar-anteriores>Cargar anteriores</button>' : '') + '</div>';
   const nAli = (id) => (st.alimentos.find((x) => x.id === id) || {}).nombre || '—';
   const nProv = (id) => (st.proveedores.find((x) => x.id === id) || {}).nombre || '—';
 
@@ -76,7 +90,7 @@ export async function render({ root }) {
     if (!cont) return;
     const f = st.filas.filter((c) => (!st.fAli || String(c.alimento_id) === st.fAli) && (!st.fProv || String(c.proveedor_id) === st.fProv)
       && (!st.mes || String(c.fecha).startsWith(st.mes)));
-    if (!f.length) { cont.innerHTML = '<div class="vacio"><p>No hay compras con esos filtros.</p></div>'; return; }
+    if (!f.length) { cont.innerHTML = '<div class="vacio"><p>No hay compras con esos filtros en los registros cargados.</p></div>' + paginacionHtml(); return; }
     const suma = (k) => f.reduce((a, c) => a + Number(c[k]), 0);
     cont.innerHTML = `
       <div class="tiles">
@@ -95,7 +109,7 @@ export async function render({ root }) {
           <td data-label="Pago">${esc(METODO[c.metodo_pago] || c.metodo_pago)}</td>
           <td class="acc"><button type="button" class="btn-texto" data-op="editar" data-id="${esc(c.id)}">Editar</button>
             <button type="button" class="btn-texto peligro" data-op="borrar" data-id="${esc(c.id)}">Eliminar</button></td>
-        </tr>`).join('')}</tbody></table></div>`;
+        </tr>`).join('')}</tbody></table></div>${paginacionHtml()}`;
   }
 
   function abrir(c) {
