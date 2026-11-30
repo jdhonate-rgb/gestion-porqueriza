@@ -163,28 +163,64 @@ export async function render({ root, perfil }) {
   }
 
   async function respaldo(p) {
-    p.innerHTML = `<p class="ayuda">Descarga una copia de todos los datos de la granja en un solo archivo. Guárdala en un lugar seguro (por ejemplo, tu Google Drive personal) cada semana. Contiene información privada: no la compartas.</p>
-      <p><button type="button" class="btn btn-primario" id="bk">Descargar respaldo completo</button></p>
-      <p class="ayuda" id="bk-estado" role="status"></p>`;
-    p.querySelector('#bk').addEventListener('click', async (e) => {
-      const b = e.currentTarget; b.disabled = true; const est = p.querySelector('#bk-estado'); est.textContent = 'Preparando la copia…';
+    const tablas = [
+      ['lotes','Lotes'],['clientes','Clientes'],['compras_cerdos','Compra de cerdos'],['pagos_compra_cerdos','Pagos compra cerdos'],
+      ['sacrificios','Sacrificios'],['bajas','Bajas'],['ventas','Ventas'],['venta_items','Ítems de venta'],['pagos_venta','Pagos de venta'],
+      ['compras_alimento','Compras alimento'],['movimientos_bodega','Movimientos bodega'],['gastos','Gastos'],['gastos_granja','Gastos granja'],
+      ['cuentas','Cuentas'],['movimientos_cuenta','Movimientos cuenta'],['liquidaciones','Liquidaciones'],['liquidacion_lotes','Liquidación lotes'],
+      ['liquidacion_descuentos','Descuentos liquidación'],['alimentos','Alimentos'],['proveedores_alimento','Proveedores alimento'],
+      ['bodega_stock','Existencias bodega'],['cobro_visitas','Visitas de cobro'],['cobro_ruta_dia','Cobros por ruta y día'],
+    ];
+    const xml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+    const valor = (v) => v && typeof v === 'object' ? JSON.stringify(v) : v;
+    const col = (n) => { let s=''; while(n){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=Math.floor((n-1)/26);}return s; };
+    const hojaXml = (filas) => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' +
+      filas.map((fila, ri) => '<row r="'+(ri+1)+'">'+fila.map((v, ci) => {
+        if(v===null || v===undefined || v==='') return '';
+        const ref=col(ci+1)+(ri+1), x=valor(v);
+        if(typeof x==='number' && Number.isFinite(x)) return '<c r="'+ref+'"><v>'+x+'</v></c>';
+        if(typeof x==='boolean') return '<c r="'+ref+'" t="b"><v>'+(x?1:0)+'</v></c>';
+        return '<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+xml(x)+'</t></is></c>';
+      }).join('')+'</row>').join('')+'</sheetData></worksheet>';
+    const crc32 = (b) => { let c=0xffffffff; for(const x of b){c^=x;for(let k=0;k<8;k++)c=(c>>>1)^(c&1?0xedb88320:0);}return (c^0xffffffff)>>>0; };
+    const zip = (files) => {
+      const enc=new TextEncoder(), locals=[], centrals=[]; let offset=0;
+      const u16=n=>[n&255,(n>>>8)&255], u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,(n>>>24)&255];
+      for(const [name,body] of files){
+        const nb=enc.encode(name), data=enc.encode(body), crc=crc32(data);
+        const local=new Uint8Array([...u32(0x04034b50),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),...u16(0),...nb,...data]);
+        locals.push(local);
+        centrals.push(new Uint8Array([...u32(0x02014b50),...u16(20),...u16(20),...u16(0),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(nb.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(offset),...nb]));
+        offset+=local.length;
+      }
+      const size=centrals.reduce((n,x)=>n+x.length,0), end=new Uint8Array([...u32(0x06054b50),...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(size),...u32(offset),...u16(0)]);
+      return new Blob([...locals,...centrals,end],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+    };
+    p.innerHTML='<p class="ayuda">Descarga un archivo Excel con las tablas operativas y todos sus registros. No incluye usuarios ni auditoría.</p><p><button type="button" class="btn btn-primario" id="bk">Descargar respaldo en Excel</button></p><p class="ayuda" id="bk-estado" role="status"></p>';
+    p.querySelector('#bk').addEventListener('click',async(e)=>{
+      const b=e.currentTarget, est=p.querySelector('#bk-estado'); b.disabled=true; est.textContent='Preparando el Excel. No cierres esta pantalla…';
       try {
-        const out = { generado: new Date().toISOString(), tablas: {} };
-        for (const t of Object.keys(TABLAS).concat(['alimentos', 'proveedores_alimento', 'bodega_stock', 'cobro_visitas', 'cobro_ruta_dia'])) {
-          const filas = []; let desde = 0;
-          for (;;) {
-            const lote = await q(db.from(t).select('*').range(desde, desde + 999));
-            filas.push(...lote); if (lote.length < 1000) break; desde += 1000;
-          }
-          out.tablas[t] = filas;
+        const hojas=[], resumen=[];
+        for(const [tabla,nombre] of tablas){
+          const registros=[]; let desde=0;
+          for(;;){const lote=await q(db.from(tabla).select('*').range(desde,desde+999));registros.push(...lote);if(lote.length<1000)break;desde+=1000;}
+          const columnas=[...new Set(registros.flatMap(r=>Object.keys(r)))], filas=[columnas,...registros.map(r=>columnas.map(c=>valor(r[c])))];
+          if(filas.length>1048576) throw new Error('La tabla '+nombre+' supera el límite de filas de Excel.');
+          hojas.push({nombre,filas}); resumen.push([nombre,registros.length,'Exportada']);
+          est.textContent='Preparando '+nombre+': '+registros.length.toLocaleString('es-CO')+' registros…';
         }
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 1)], { type: 'application/json' }));
-        a.download = `respaldo-granja-${new Date().toISOString().slice(0, 10)}.json`;
-        document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-        est.textContent = `Listo. Se guardaron ${Object.values(out.tablas).reduce((n, x) => n + x.length, 0)} registros.`;
-      } catch (ex) { est.textContent = `No se pudo: ${ex.message || ex}`; }
-      b.disabled = false;
+        const total=resumen.reduce((n,r)=>n+r[1],0);
+        const todas=[{nombre:'Resumen',filas:[['RESPALDO DE PORQUERIZA',''],['Generado',new Date().toLocaleString('es-CO')],['Tablas incluidas',tablas.length],['Total de registros',total],[],['Tabla','Registros','Estado'],...resumen,[],['Nota','Archivo para consulta y análisis en Excel; no sustituye un respaldo técnico restaurable.']]},...hojas];
+        const nombres=todas.map(h=>h.nombre), archivos=[];
+        archivos.push(['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+nombres.map((n,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>']);
+        archivos.push(['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>']);
+        archivos.push(['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+nombres.map((n,i)=>'<sheet name="'+xml(n.slice(0,31))+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>']);
+        archivos.push(['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+nombres.map((n,i)=>'<Relationship Id="rId'+(i+1)+'" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'</Relationships>']);
+        todas.forEach((h,i)=>archivos.push(['xl/worksheets/sheet'+(i+1)+'.xml',hojaXml(h.filas)]));
+        const url=URL.createObjectURL(zip(archivos)), a=document.createElement('a');a.href=url;a.download='respaldo-porqueriza-'+new Date().toISOString().slice(0,10)+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+        est.textContent='Excel generado: '+resumen.length+' tablas y '+total.toLocaleString('es-CO')+' registros.';
+      } catch(ex){est.textContent='No se generó el respaldo completo. '+(ex.message||ex);}
+      finally{b.disabled=false;}
     });
   }
   cargar();
