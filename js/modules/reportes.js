@@ -172,7 +172,7 @@ export async function render({ root, perfil }) {
       ['bodega_stock','Existencias bodega'],['cobro_visitas','Visitas de cobro'],['cobro_ruta_dia','Cobros por ruta y día'],
     ];
     const xml = (v) => String(v ?? '')
-      .replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g, '')
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
       .replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
     const valor = (v) => v && typeof v === 'object' ? JSON.stringify(v) : v;
     const col = (n) => { let s=''; while(n){const r=(n-1)%26;s=String.fromCharCode(65+r)+s;n=Math.floor((n-1)/26);}return s; };
