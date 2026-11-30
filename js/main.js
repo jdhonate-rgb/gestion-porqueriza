@@ -1,19 +1,28 @@
 /* Arranque: sesión, perfil, menú y rutas */
 import { db, q, esc, errMsg, resetCache } from './lib.js';
-import * as inicio from './modules/inicio.js';
-import * as lotes from './modules/lotes.js';
-import * as comprasCerdos from './modules/compras-cerdos.js';
-import * as rutaCobro from './modules/ruta-cobro.js';
-import * as cuentas from './modules/cuentas.js';
-import * as ventas from './modules/ventas.js';
-import * as comprasAlimento from './modules/compras-alimento.js';
-import * as bodega from './modules/bodega.js';
-import * as gastos from './modules/gastos.js';
-import * as liquidacion from './modules/liquidacion.js';
-import * as granja from './modules/granja.js';
-import * as reportes from './modules/reportes.js';
-import * as bajas from './modules/bajas.js';
-import * as sacrificio from './modules/sacrificio.js';
+/* Los módulos operativos se descargan solo cuando el usuario los abre. */
+const CARGADORES = {
+  inicio: () => import('./modules/inicio.js'),
+  lotes: () => import('./modules/lotes.js'),
+  'compras-cerdos': () => import('./modules/compras-cerdos.js'),
+  'ruta-cobro': () => import('./modules/ruta-cobro.js'),
+  cuentas: () => import('./modules/cuentas.js'),
+  ventas: () => import('./modules/ventas.js'),
+  alimentos: () => import('./modules/compras-alimento.js'),
+  bodega: () => import('./modules/bodega.js'),
+  gastos: () => import('./modules/gastos.js'),
+  liquidacion: () => import('./modules/liquidacion.js'),
+  granja: () => import('./modules/granja.js'),
+  reportes: () => import('./modules/reportes.js'),
+  bajas: () => import('./modules/bajas.js'),
+  sacrificio: () => import('./modules/sacrificio.js'),
+};
+const modulosCargados = new Map();
+function cargarModulo(nombre) {
+  if (!CARGADORES[nombre]) throw new Error('Módulo no reconocido');
+  if (!modulosCargados.has(nombre)) modulosCargados.set(nombre, CARGADORES[nombre]());
+  return modulosCargados.get(nombre);
+}
 import { render as renderPronto } from './modules/pronto.js';
 
 const NOMBRE_APP = 'Granja porcina';
@@ -31,25 +40,25 @@ const ICONO_MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" s
 
 /* Menú. Los módulos sin "mod" todavía no están construidos: se ven, pero abren una pantalla informativa. */
 const NAV = [
-  { id: 'inicio', titulo: 'Inicio', mod: inicio },
+  { id: 'inicio', titulo: 'Inicio', mod: 'inicio' },
   { grupo: 'Operación', items: [
-    { id: 'lotes', titulo: 'Lotes', mod: lotes },
-    { id: 'compras-cerdos', titulo: 'Compra de cerdos', mod: comprasCerdos },
-    { id: 'alimentos', titulo: 'Compra de alimento', mod: comprasAlimento },
-    { id: 'bodega', titulo: 'Bodega', mod: bodega },
-    { id: 'bajas', titulo: 'Bajas', mod: bajas },
-    { id: 'sacrificio', titulo: 'Sacrificio', mod: sacrificio },
+    { id: 'lotes', titulo: 'Lotes', mod: 'lotes' },
+    { id: 'compras-cerdos', titulo: 'Compra de cerdos', mod: 'compras-cerdos' },
+    { id: 'alimentos', titulo: 'Compra de alimento', mod: 'alimentos' },
+    { id: 'bodega', titulo: 'Bodega', mod: 'bodega' },
+    { id: 'bajas', titulo: 'Bajas', mod: 'bajas' },
+    { id: 'sacrificio', titulo: 'Sacrificio', mod: 'sacrificio' },
   ] },
   { grupo: 'Comercial', items: [
-    { id: 'ventas', titulo: 'Ventas', mod: ventas },
-    { id: 'ruta-cobro', titulo: 'Ruta de cobro', mod: rutaCobro },
+    { id: 'ventas', titulo: 'Ventas', mod: 'ventas' },
+    { id: 'ruta-cobro', titulo: 'Ruta de cobro', mod: 'ruta-cobro' },
   ] },
   { grupo: 'Finanzas', items: [
-    { id: 'cuentas', titulo: 'Cuentas', solo: 'dueno', mod: cuentas },
-    { id: 'gastos', titulo: 'Gastos', mod: gastos },
-    { id: 'granja', titulo: 'Granja', solo: 'dueno', mod: granja },
-    { id: 'liquidacion', titulo: 'Liquidación', solo: 'dueno', mod: liquidacion },
-    { id: 'reportes', titulo: 'Reportes', mod: reportes },
+    { id: 'cuentas', titulo: 'Cuentas', solo: 'dueno', mod: 'cuentas' },
+    { id: 'gastos', titulo: 'Gastos', mod: 'gastos' },
+    { id: 'granja', titulo: 'Granja', solo: 'dueno', mod: 'granja' },
+    { id: 'liquidacion', titulo: 'Liquidación', solo: 'dueno', mod: 'liquidacion' },
+    { id: 'reportes', titulo: 'Reportes', mod: 'reportes' },
   ] },
 ];
 const TODOS = NAV.flatMap((n) => n.items || [n]);
@@ -176,7 +185,7 @@ async function ruta(primera = false) {
   root.innerHTML = '<p class="cargando" role="status">Cargando…</p>';
 
   try {
-    if (item.mod) await item.mod.render({ root, perfil });
+    if (item.mod) { const mod = await cargarModulo(item.mod); if (mi !== rutaId) return; await mod.render({ root, perfil }); }
     else renderPronto({ root, item });
   } catch (e) {
     if (mi !== rutaId) return;
