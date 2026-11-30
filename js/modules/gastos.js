@@ -1,10 +1,10 @@
 /* Gastos de los lotes: operativos, medicamentos, gasolina, otros y préstamos al operador. */
-const PAGE_SIZE = 200;
-
 import {
   db, q, money, fdate, today, esc, errMsg, toast, modal, errorHtml, loading,
   bindMoney, readMoney, setMoney, withBusy, showError, getLotes, confirmar,
 } from '../lib.js';
+
+const PAGE_SIZE = 200;
 
 const TIPOS = {
   operativo: 'Operativo',
@@ -60,7 +60,7 @@ export async function render({ root }) {
     if (!st.hasMore) return;
     const mi = ++carga;
     try {
-      const filas = await q(db.from(gastos).select(id,fecha,tipo,lote_id,valor,metodo,observacion).order('fecha', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(st.offset, st.offset + PAGE_SIZE - 1));
+      const filas = await q(db.from('gastos').select('id,fecha,tipo,lote_id,valor,metodo,observacion').order('fecha', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(st.offset, st.offset + PAGE_SIZE - 1));
       if (mi !== carga) return;
       st.filas.push(...filas); st.offset += filas.length; st.hasMore = filas.length === PAGE_SIZE;
       pintarLista();
