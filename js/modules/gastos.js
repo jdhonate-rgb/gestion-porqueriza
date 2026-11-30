@@ -4,6 +4,8 @@ import {
   bindMoney, readMoney, setMoney, withBusy, showError, getLotes, confirmar,
 } from '../lib.js';
 
+const PAGE_SIZE = 200;
+
 const TIPOS = {
   operativo: 'Operativo',
   medicamento: 'Medicamento',
@@ -14,7 +16,7 @@ const TIPOS = {
 const METODO = { efectivo: 'Efectivo', transferencia: 'Transferencia' };
 
 export async function render({ root }) {
-  const st = { filas: [], lotes: [], tipo: '', lote: '', mes: '' };
+  const st = { filas: [], lotes: [], tipo: '', lote: '', mes: '', offset: 0, hasMore: false };
   let carga = 0;
   root.innerHTML = `
     <header class="page-head">
@@ -29,6 +31,7 @@ export async function render({ root }) {
   root.querySelector('#btn-nuevo').addEventListener('click', () => abrir());
   panel.addEventListener('click', (e) => {
     if (e.target.closest('[data-reintentar]')) { cargar(); return; }
+    if (e.target.closest('[data-cargar-anteriores]')) { cargarAnteriores(); return; }
     const b = e.target.closest('[data-op]');
     if (!b) return;
     const g = st.filas.find((x) => x.id === b.dataset.id);
@@ -45,14 +48,25 @@ export async function render({ root }) {
     panel.innerHTML = loading();
     try {
       const [filas, lotes] = await Promise.all([
-        q(db.from('gastos').select('id,fecha,tipo,lote_id,valor,metodo,observacion').order('fecha', { ascending: false }).order('created_at', { ascending: false })),
+        q(db.from('gastos').select('id,fecha,tipo,lote_id,valor,metodo,observacion').order('fecha', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(0, PAGE_SIZE - 1)),
         getLotes(),
       ]);
       if (mi !== carga) return;
-      st.filas = filas; st.lotes = lotes;
+      st.filas = filas; st.offset = filas.length; st.hasMore = filas.length === PAGE_SIZE; st.lotes = lotes;
       pintar();
     } catch (e) { if (mi === carga) panel.innerHTML = errorHtml(e); }
   }
+  async function cargarAnteriores() {
+    if (!st.hasMore) return;
+    const mi = ++carga;
+    try {
+      const filas = await q(db.from('gastos').select('id,fecha,tipo,lote_id,valor,metodo,observacion').order('fecha', { ascending: false }).order('created_at', { ascending: false }).order('id', { ascending: false }).range(st.offset, st.offset + PAGE_SIZE - 1));
+      if (mi !== carga) return;
+      st.filas.push(...filas); st.offset += filas.length; st.hasMore = filas.length === PAGE_SIZE;
+      pintarLista();
+    } catch (e) { toast(errMsg(e), 'mal'); }
+  }
+  const paginacionHtml = () => '<div class="acciones-form"><p class="obs">Mostrando ' + st.filas.length + ' registros cargados. Los filtros y totales corresponden a estos registros; carga anteriores para consultar más.</p>' + (st.hasMore ? '<button type="button" class="btn btn-suave" data-cargar-anteriores>Cargar anteriores</button>' : '') + '</div>';
   const nLote = (id) => (id ? (st.lotes.find((l) => l.id === id) || {}).nombre || `Lote ${id}` : 'Sin lote');
 
   function pintar() {
@@ -80,7 +94,7 @@ export async function render({ root }) {
     const cont = panel.querySelector('#lista');
     if (!cont) return;
     const f = st.filas.filter((g) => (!st.tipo || g.tipo === st.tipo) && (!st.lote || String(g.lote_id) === st.lote) && (!st.mes || String(g.fecha).startsWith(st.mes)));
-    if (!f.length) { cont.innerHTML = '<div class="vacio"><p>No hay gastos con esos filtros.</p></div>'; return; }
+    if (!f.length) { cont.innerHTML = '<div class="vacio"><p>No hay gastos con esos filtros en los registros cargados.</p></div>' + paginacionHtml(); return; }
     const total = f.reduce((a, g) => a + Number(g.valor), 0);
     const porTipo = Object.keys(TIPOS).map((k) => [k, f.filter((g) => g.tipo === k).reduce((a, g) => a + Number(g.valor), 0)]).filter(([, v]) => v > 0);
     cont.innerHTML = `
@@ -98,7 +112,7 @@ export async function render({ root }) {
           <td data-label="Valor" class="der">${money(g.valor)}</td>
           <td class="acc"><button type="button" class="btn-texto" data-op="editar" data-id="${esc(g.id)}">Editar</button>
             <button type="button" class="btn-texto peligro" data-op="borrar" data-id="${esc(g.id)}">Eliminar</button></td>
-        </tr>`).join('')}</tbody></table></div>`;
+        </tr>`).join('')}</tbody></table></div>${paginacionHtml()}`;
   }
 
   function abrir(g) {
