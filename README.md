@@ -17,6 +17,7 @@ repositorio privado.
 - Editar y eliminar (con confirmación) en clientes, deudas, cobros, visitas y compras de cerdos
 - Cuentas (solo dueño): Bancolombia (transferencias) y Efectivo porqueriza, con saldo inicial, detalle de cada movimiento, movimientos manuales y traslados entre cuentas; los cobros y pagos entran solos
 - Ventas: por kilo, de contado o a crédito (con abono inicial y fecha de cobro); detalle, pagos, editar y eliminar
+- Compra y venta en canal: compras a proveedores por kilo, canales individuales, pagos y saldos al proveedor, mermas, bajas y ventas integradas con la cartera y Cuentas
 - Sacrificio y Bajas: registro por lote con control de inventario, editar y eliminar
 - Compra de alimento y Bodega: la compra entra sola a bodega, salidas a cada lote con costo promedio, consumo por lote; editar y eliminar
 
