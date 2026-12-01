@@ -30,6 +30,8 @@ export async function render({ root }) {
         if (cerda) abrirEdicionCiclo(cerda, null, root);
         return;
       }
+      const canal = e.target.closest('[data-abrir-canal]');
+      if (canal) { location.hash = '#/compra-canal'; return; }
       const detalle = e.target.closest('[data-ver-detalle]');
       if (detalle) {
         const lote = stock.find((x) => Number(x.lote_id) === Number(detalle.dataset.verDetalle));
@@ -100,6 +102,16 @@ export async function render({ root }) {
                 </div>` : '<p class="repro-vacio">No hay fichas reproductivas disponibles.</p>'}
             </details>` : ''}
         </article>`).join('')}
+      <article class="lote lote-canal">
+        <h2>Lote 8</h2>
+        <p class="tipo">Compra y venta en canal</p>
+        <p class="cant"><strong>Kg</strong><span>Inventario comercial independiente</span></p>
+        <dl>
+          <div><dt>Control</dt><dd>Por canal</dd></div>
+          <div><dt>Operación</dt><dd>Compras y ventas</dd></div>
+        </dl>
+        <button type="button" class="btn btn-suave btn-detalle-lote" data-abrir-canal>Entrar al Lote 8</button>
+      </article>
     </div>`;
 }
 
