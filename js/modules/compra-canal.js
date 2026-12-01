@@ -141,6 +141,8 @@ export async function render({ root }) {
       f.querySelector('#cc-costo').textContent = money(costo);
     };
     agregar();
+    f.querySelector('#cc-precio').addEventListener('input', total);
+    f.querySelector('#cc-gastos').addEventListener('input', total);
     f.querySelector('#cc-agregar').addEventListener('click', () => agregar());
     f.addEventListener('submit', async (e) => {
       e.preventDefault(); err.hidden = true;
