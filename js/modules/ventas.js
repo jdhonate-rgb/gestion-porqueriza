@@ -444,7 +444,7 @@ export async function render({ root }) {
       const fcobro = $('#v-cobro').value || null;
       if (tipo === 'credito' && abono > total) return showError(err, 'El abono no puede ser mayor que el total de la venta.');
       if (tipo === 'credito' && total - abono > 0 && !fcobro) return showError(err, 'Escribe la fecha pactada de cobro del saldo, así sabrás quién está atrasado.');
-      const payloadItems = items.map(({ _d, ...r }) => r);
+      const payloadItems = items.map(({ _d, _origenKey, ...r }) => r);
       await withBusy(f.querySelector('[type=submit]'), async () => {
         try {
           if (clienteId === '__nuevo__') {
