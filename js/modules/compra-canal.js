@@ -67,7 +67,7 @@ export async function render({ root }) {
         ${canales.length ? `<div class="tabla-wrap"><table class="tabla ancha">
           <thead><tr><th>Compra / proveedor</th><th class="der">Peso inicial</th><th class="der">Merma</th><th class="der">Baja</th><th class="der">Vendido</th><th class="der">Disponible</th><th></th></tr></thead>
           <tbody>${canales.map(c => `<tr>
-            <td data-label="Compra / proveedor" class="ancho"><strong>${esc(c.proveedor)}</strong><span class="obs">${fdate(c.fecha)} · Registro individual</span></td>
+            <td data-label="Compra / proveedor" class="ancho"><strong>${esc(c.proveedor)}</strong><span class="obs">${fdate(c.fecha)} · Canal ${num(c.numero_canal)}</span></td>
             <td data-label="Peso inicial" class="der">${num(c.peso_inicial_kg)} kg</td>
             <td data-label="Merma" class="der">${num(c.merma_kg)} kg</td>
             <td data-label="Baja" class="der">${num(c.baja_kg)} kg</td>
@@ -211,7 +211,7 @@ export async function render({ root }) {
     const esBaja = tipo === 'baja';
     const m = modal({ title: esBaja ? 'Dar de baja kilos' : 'Registrar merma', html: `
       <form id="f-mov-canal" novalidate>
-        <p class="ayuda">Proveedor: <strong>${esc(canal.proveedor)}</strong><br>Disponible: <strong>${num(canal.kilos_disponibles)} kg</strong></p>
+        <p class="ayuda">Proveedor: <strong>${esc(canal.proveedor)}</strong><br>Canal: <strong>${num(canal.numero_canal)}</strong><br>Disponible: <strong>${num(canal.kilos_disponibles)} kg</strong></p>
         <div class="rejilla">
           <div class="campo"><label for="mc-fecha">Fecha</label><input id="mc-fecha" type="date" value="${today()}" required></div>
           <div class="campo"><label for="mc-kg">Kilos</label><input id="mc-kg" type="number" min="0.01" max="${Number(canal.kilos_disponibles)}" step="0.01" inputmode="decimal" required></div>
