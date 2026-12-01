@@ -73,3 +73,33 @@ body[data-rol="auxiliar"] .btn-texto.peligro, body[data-rol="auxiliar"] .btn-pel
 .repro-fechas dd { margin: 0; text-align: right; font-weight: 600; }
 .repro-obs { margin: .45rem 0 0; padding: .45rem .55rem; background: var(--papel); border-radius: 8px; font-size: .88rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .repro-vacio { margin-top: .65rem; color: var(--suave); }
+
+
+/* Detalle completo del lote: adaptable a móvil, tablet y escritorio */
+.btn-detalle-lote { width: 100%; margin-top: .85rem; min-height: 44px; }
+.modal-lote-detalle { width: min(960px, 100%); }
+.modal-lote-detalle .modal-cuerpo { min-width: 0; }
+.detalle-lote-resumen { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: .65rem; }
+.detalle-lote-resumen > div { min-width: 0; display: grid; gap: .25rem; padding: .8rem; border: 1px solid var(--linea); border-radius: 10px; background: var(--papel); }
+.detalle-lote-resumen span, .detalle-lote-cierre span { color: var(--suave); font-size: .88rem; }
+.detalle-lote-resumen strong { font-size: clamp(1rem, 2.5vw, 1.25rem); overflow-wrap: anywhere; }
+.detalle-lote-resumen .destacado { background: rgba(31, 51, 80, .07); border-color: var(--tinta); }
+.detalle-lote-nota { margin: .9rem 0 1.2rem; padding: .75rem .85rem; border-left: 4px solid var(--verde); background: var(--papel); border-radius: 8px; color: var(--tinta-suave, var(--suave)); font-size: .9rem; }
+.detalle-lote-seccion { margin-top: 1.25rem; min-width: 0; }
+.modal-lote-detalle .detalle-lote-seccion h3 { margin: 0 0 .55rem; font-size: 1.05rem; }
+.detalle-lote-item { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .2rem .8rem; padding: .7rem .8rem; border: 1px solid var(--linea); border-radius: 9px; margin-top: .45rem; }
+.detalle-lote-item-cab { min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; grid-column: 1 / -1; }
+.detalle-lote-item-cab strong { overflow-wrap: anywhere; }
+.detalle-lote-item-cab span { color: var(--suave); font-size: .85rem; white-space: nowrap; }
+.detalle-lote-item p { min-width: 0; margin: 0; color: var(--suave); font-size: .9rem; overflow-wrap: anywhere; }
+.detalle-lote-item > b { align-self: end; white-space: nowrap; font-size: .92rem; }
+.detalle-lote-vacio { padding: .7rem .8rem; color: var(--suave); background: var(--papel); border-radius: 8px; }
+.detalle-lote-cierre { padding: .9rem; border: 1px solid var(--linea); border-radius: 10px; background: var(--papel); }
+.detalle-lote-cierre > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .4rem 1rem; padding: .35rem 0; border-bottom: 1px dotted var(--linea-fuerte); }
+.detalle-lote-cierre strong { overflow-wrap: anywhere; }
+.detalle-lote-cierre small { display: block; margin-top: .65rem; color: var(--suave); line-height: 1.45; }
+@media (max-width: 480px) {
+  .modal-lote-detalle .modal-cuerpo { padding: .85rem; }
+  .detalle-lote-item { grid-template-columns: minmax(0, 1fr); }
+  .detalle-lote-item > b { justify-self: start; }
+}
