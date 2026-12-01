@@ -60,6 +60,7 @@ export async function render({ root }) {
         <div class="tile"><strong>${money(suma('ingreso_ventas'))}</strong><span>Ingresos por ventas</span></div>
         <div class="tile"><strong class="${suma('utilidad_ventas') >= 0 ? 'ok' : 'deuda'}">${money(suma('utilidad_ventas'))}</strong><span>Margen de kilos vendidos</span></div>
         <div class="tile"><strong class="deuda">${money(suma('costo_perdidas'))}</strong><span>Costo de mermas y bajas</span></div>
+        <div class="tile"><strong class="${suma('resultado_despues_perdidas') >= 0 ? 'ok' : 'deuda'}">${money(suma('resultado_despues_perdidas'))}</strong><span>Resultado de ventas menos pérdidas</span></div>
       </div>
       <section class="seccion">
         <h2>Inventario por canal</h2>
