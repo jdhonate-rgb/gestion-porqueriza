@@ -437,7 +437,7 @@ export async function render({ root }) {
         if (it.presentacion === 'entero' && !(it.cantidad_cerdos > 0)) return showError(err, `Escribe cuántos cerdos son${x}.`);
         const disp = opciones.find((o) => o.key === it._origenKey)?.disp ?? 0;
         const mismos = items.filter((o) => o._origenKey === it._origenKey).reduce((a, o) => a + o.kilos, 0);
-        if (mismos > disp + 0.001) return showError(err, `De ese sacrificio solo quedan ${num(disp)} kg disponibles${x}.`);
+        if (mismos > disp + 0.001) return showError(err, `De ese origen solo quedan ${num(disp)} kg disponibles${x}.`);
       }
       const total = items.reduce((a, it) => a + Math.round(it.kilos * it.precio_kilo), 0);
       const abono = tipo === 'credito' && !edita ? readMoney($('#v-abono')) : 0;
