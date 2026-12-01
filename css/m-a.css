@@ -11,7 +11,6 @@
 .detalle-venta h4 { margin: 1rem 0 .4rem; }
 .detalle-venta .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 .detalle-venta .tile { padding: .6rem .7rem; }
-.detalle-venta .tile strong { font-size: clamp(1rem, 3.6vw, 1.35rem); }
 @media (max-width: 480px) { .detalle-venta .tiles { grid-template-columns: 1fr; } }
 
 /* ---------- Bodega ---------- */
@@ -54,19 +53,22 @@
 .accesos { display: flex; flex-wrap: wrap; gap: .5rem; margin: .75rem 0 0; }
 .obs-aud { font-size: .85rem; color: var(--tinta-suave, #54627a); overflow-wrap: anywhere; }
 
-/* Solo el dueño elimina o anula: el auxiliar no ve esos botones (la base de datos también lo impide) */
+/* Solo el dueño elimina o anula: la base de datos también lo impide */
 body[data-rol="auxiliar"] .btn-texto.peligro, body[data-rol="auxiliar"] .btn-peligro-suave { display: none; }
 
-/* ---------- Gestión reproductiva exclusiva del Lote 7 ---------- */
+/* ---------- Historial reproductivo exclusivo del Lote 7 ---------- */
 .repro-panel { margin-top: 1rem; padding-top: .65rem; border-top: 1px solid var(--linea); }
 .repro-panel summary { min-height: 44px; display: flex; align-items: center; color: var(--tinta); font-weight: 600; cursor: pointer; }
-.repro-grid { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); margin-top: .65rem; }
+.repro-grid { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); margin-top: .65rem; }
 .repro-cerda { min-width: 0; padding: .7rem .8rem; background: var(--hoja); border: 1px solid var(--linea); border-left: 4px solid var(--rosado); border-radius: var(--radio); }
-.repro-cerda-cab { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
-.repro-cerda-cab h3 { font-size: 1.05rem; }
-.repro-cerda-cab .btn-texto { flex: none; font-size: .9rem; }
+.repro-cerda-cab, .repro-ciclo-cab { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+.repro-cerda-cab h3 { font-size: 1.05rem; margin: 0; }
+.repro-cerda-cab .btn-texto, .repro-ciclo-cab .btn-texto { flex: none; font-size: .9rem; }
+.repro-ciclo { margin-top: .65rem; padding-top: .55rem; border-top: 1px solid var(--linea); }
+.repro-ciclo-cab strong { color: var(--tinta); }
 .repro-fechas { margin: .4rem 0 0; font-size: .92rem; }
 .repro-fechas > div { display: flex; justify-content: space-between; gap: .5rem; padding: .28rem 0; border-top: 1px dotted var(--linea-fuerte); }
 .repro-fechas dt { color: var(--suave); }
 .repro-fechas dd { margin: 0; text-align: right; font-weight: 600; }
+.repro-obs { margin: .45rem 0 0; padding: .45rem .55rem; background: var(--papel); border-radius: 8px; font-size: .88rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .repro-vacio { margin-top: .65rem; color: var(--suave); }
