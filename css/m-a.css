@@ -11,6 +11,7 @@
 .detalle-venta h4 { margin: 1rem 0 .4rem; }
 .detalle-venta .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
 .detalle-venta .tile { padding: .6rem .7rem; }
+.detalle-venta .tile strong { font-size: clamp(1rem, 3.6vw, 1.35rem); }
 @media (max-width: 480px) { .detalle-venta .tiles { grid-template-columns: 1fr; } }
 
 /* ---------- Bodega ---------- */
