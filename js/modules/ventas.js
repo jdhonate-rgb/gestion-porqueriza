@@ -138,9 +138,19 @@ export async function render({ root }) {
           q(db.from('venta_items').select('*').eq('venta_id', id).order('id')),
           q(db.from('pagos_venta').select('*').eq('venta_id', id).order('fecha').order('created_at')),
         ]);
-        const ids = [...new Set(items.map((i) => i.sacrificio_id))];
-        const sacs = ids.length ? await q(db.from('sacrificios').select('id,fecha,lote_id').in('id', ids)) : [];
-        items.forEach((i) => { i.sacrificios = sacs.find((x) => x.id === i.sacrificio_id); });
+        const ids = [...new Set(items.map((i) => i.sacrificio_id).filter(Boolean))];
+        const idsCanal = [...new Set(items.map((i) => i.canal_id).filter(Boolean))];
+        const [sacs, canales] = await Promise.all([
+          ids.length ? q(db.from('sacrificios').select('id,fecha,lote_id').in('id', ids)) : [],
+          idsCanal.length ? q(db.from('canales_canal').select('id,compra_id').in('id', idsCanal)) : [],
+        ]);
+        const comprasIds = [...new Set(canales.map((c) => c.compra_id))];
+        const comprasCanal = comprasIds.length ? await q(db.from('compras_canal').select('id,fecha,proveedor').in('id', comprasIds)) : [];
+        items.forEach((i) => {
+          i.sacrificios = sacs.find((x) => x.id === i.sacrificio_id);
+          i.canales = canales.find((x) => x.id === i.canal_id);
+          i.compraCanal = comprasCanal.find((x) => x.id === i.canales?.compra_id);
+        });
         const lotes = await getLotes();
         const nombreLote = (lid) => (lotes.find((l) => l.id === lid) || {}).nombre || `Lote ${lid}`;
         const e = ESTADO[v.estado] || ESTADO.pendiente;
@@ -162,7 +172,7 @@ export async function render({ root }) {
             <h4>Lo que se vendió</h4>
             <div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Origen</th><th>Presentación</th><th class="der">Cerdos</th><th class="der">Kilos</th><th class="der">Precio/kg</th><th class="der">Subtotal</th></tr></thead>
               <tbody>${items.map((i) => `<tr>
-                <td data-label="Origen">${esc(nombreLote(i.sacrificios?.lote_id))} · sacrificio ${fdate(i.sacrificios?.fecha)}</td>
+                <td data-label="Origen">${i.canal_id ? ('Compra en canal · ' + esc(i.compraCanal?.proveedor || 'Proveedor') + ' · ' + fdate(i.compraCanal?.fecha)) : (esc(nombreLote(i.sacrificios?.lote_id)) + ' · sacrificio ' + fdate(i.sacrificios?.fecha))}</td>
                 <td data-label="Presentación">${PRESENT[i.presentacion]}</td>
                 <td data-label="Cerdos" class="der">${i.cantidad_cerdos ?? '—'}</td>
                 <td data-label="Kilos" class="der">${num(i.kilos)}</td>
@@ -246,11 +256,12 @@ export async function render({ root }) {
   async function abrirVenta(venta, alTerminar) {
     const edita = !!venta;
     const m = modal({ title: edita ? 'Editar venta' : 'Nueva venta', html: loading(), wide: true });
-    let clientes; let canal; let cartera; let itemsPrev = []; let pagosPrev = [];
+    let clientes; let canal; let canalComprado; let cartera; let itemsPrev = []; let pagosPrev = [];
     try {
-      [clientes, canal, cartera] = await Promise.all([
+      [clientes, canal, canalComprado, cartera] = await Promise.all([
         q(db.from('clientes').select('id,nombre,telefono').eq('activo', true).order('nombre')),
         q(db.from('v_canal_disponible').select('*').order('fecha', { ascending: false })),
+        q(db.from('v_canal_comercial_disponible').select('*').order('fecha', { ascending: false })),
         q(db.from('v_cartera_clientes').select('cliente_id,saldo_total,dias_deuda_mas_antigua')),
       ]);
       if (edita) {
@@ -262,16 +273,25 @@ export async function render({ root }) {
     const nombreLote = (id) => (lotes.find((l) => l.id === id) || {}).nombre || `Lote ${id}`;
     // en edición, los kilos de esta misma venta cuentan como disponibles
     const propios = {};
-    itemsPrev.forEach((i) => { propios[i.sacrificio_id] = (propios[i.sacrificio_id] || 0) + Number(i.kilos); });
-    const opciones = canal.map((c) => ({ ...c, disp: Number(c.kilos_disponibles) + (propios[c.sacrificio_id] || 0) }))
-      .filter((c) => c.disp > 0);
+    itemsPrev.forEach((i) => {
+      const key = i.canal_id ? 'c:' + i.canal_id : 's:' + i.sacrificio_id;
+      propios[key] = (propios[key] || 0) + Number(i.kilos);
+    });
+    const opciones = [
+      ...canal.map((c) => ({ ...c, tipo_origen: 'sacrificio', key: 's:' + c.sacrificio_id, origen_id: c.sacrificio_id,
+        disp: Number(c.kilos_disponibles) + (propios['s:' + c.sacrificio_id] || 0),
+        etiqueta: nombreLote(c.lote_id) + ' · sacrificio ' + fdate(c.fecha) })),
+      ...canalComprado.map((c) => ({ ...c, tipo_origen: 'compra_canal', key: 'c:' + c.canal_id, origen_id: c.canal_id,
+        disp: Number(c.kilos_disponibles) + (propios['c:' + c.canal_id] || 0),
+        etiqueta: 'Compra en canal · ' + c.proveedor + ' · ' + fdate(c.fecha) })),
+    ].filter((c) => c.disp > 0);
     if (!opciones.length) {
       m.setBody(`<div class="vacio"><h2>No hay carne disponible para vender</h2>
-        <p>Primero registra un sacrificio en el módulo Sacrificio. Aquí se vende lo que quedó del peso en canal.</p>
+        <p>Registra un sacrificio propio o una compra de carne en canal para ingresar mercancía al inventario.</p>
         <div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Entendido</button></div></div>`);
       return;
     }
-    const optSac = (sel) => opciones.map((c) => `<option value="${esc(c.sacrificio_id)}"${c.sacrificio_id === sel ? ' selected' : ''}>${esc(nombreLote(c.lote_id))} · ${fdate(c.fecha)} · quedan ${num(c.disp)} kg</option>`).join('');
+    const optOrigen = (sel) => opciones.map((c) => `<option value="${esc(c.key)}"${c.key === sel ? ' selected' : ''}>${esc(c.etiqueta)} · quedan ${num(c.disp)} kg</option>`).join('');
 
     const metodoPrev = pagosPrev[0]?.metodo || 'efectivo';
     m.setBody(`<form id="f-venta" novalidate>
@@ -326,12 +346,12 @@ export async function render({ root }) {
     let n = 0;
     const filaItem = (it) => {
       const id = ++n;
-      const sel = it?.sacrificio_id || opciones[0].sacrificio_id;
+      const sel = it ? (it.canal_id ? 'c:' + it.canal_id : 's:' + it.sacrificio_id) : opciones[0].key;
       const div = document.createElement('div');
       div.className = 'item-venta';
       div.innerHTML = `
         <div class="rejilla">
-          <div class="campo"><label for="i-sac-${id}">Origen (sacrificio)</label><select id="i-sac-${id}" data-k="sac">${optSac(sel)}</select></div>
+          <div class="campo"><label for="i-sac-${id}">Origen de la carne</label><select id="i-sac-${id}" data-k="origen">${optOrigen(sel)}</select></div>
           <div class="campo"><label for="i-pre-${id}">Presentación</label>
             <select id="i-pre-${id}" data-k="pre"><option value="desprezado"${it?.presentacion === 'desprezado' || !it ? ' selected' : ''}>Desprezado (solo kilos)</option>
               <option value="entero"${it?.presentacion === 'entero' ? ' selected' : ''}>Entero (cuenta cerdos)</option></select></div>
@@ -352,7 +372,10 @@ export async function render({ root }) {
     const leerItems = () => [...itemsEl.children].map((d) => {
       const g = (k) => d.querySelector(`[data-k=${k}]`);
       const pre = g('pre').value;
-      return { sacrificio_id: g('sac').value, presentacion: pre,
+      const origen = opciones.find((o) => o.key === g('origen').value) || opciones[0];
+      return { sacrificio_id: origen.tipo_origen === 'sacrificio' ? origen.sacrificio_id : null,
+        canal_id: origen.tipo_origen === 'compra_canal' ? origen.canal_id : null,
+        _origenKey: origen.key, presentacion: pre,
         cantidad_cerdos: pre === 'entero' ? Number(g('cer').value || 0) : null,
         kilos: Number(g('kg').value || 0), precio_kilo: readMoney(g('precio')), _d: d };
     });
@@ -360,7 +383,12 @@ export async function render({ root }) {
       let total = 0;
       leerItems().forEach((it) => {
         const sub = Math.round(it.kilos * it.precio_kilo);
-        it._d.querySelector('[data-c=cerdos]').hidden = it.presentacion !== 'entero';
+        const origen = opciones.find((o) => o.key === it._origenKey);
+        const soloKilos = origen?.tipo_origen === 'compra_canal';
+        const presentacion = it._d.querySelector('[data-k=pre]');
+        if (soloKilos) presentacion.value = 'desprezado';
+        presentacion.disabled = soloKilos;
+        it._d.querySelector('[data-c=cerdos]').hidden = soloKilos || it.presentacion !== 'entero';
         it._d.querySelector('[data-k=sub]').textContent = money(sub);
         total += sub;
       });
@@ -407,8 +435,8 @@ export async function render({ root }) {
         if (!(it.kilos > 0)) return showError(err, `Escribe los kilos${x}.`);
         if (!(it.precio_kilo > 0)) return showError(err, `Escribe el precio por kilo${x}.`);
         if (it.presentacion === 'entero' && !(it.cantidad_cerdos > 0)) return showError(err, `Escribe cuántos cerdos son${x}.`);
-        const disp = opciones.find((o) => o.sacrificio_id === it.sacrificio_id)?.disp ?? 0;
-        const mismos = items.filter((o) => o.sacrificio_id === it.sacrificio_id).reduce((a, o) => a + o.kilos, 0);
+        const disp = opciones.find((o) => o.key === it._origenKey)?.disp ?? 0;
+        const mismos = items.filter((o) => o._origenKey === it._origenKey).reduce((a, o) => a + o.kilos, 0);
         if (mismos > disp + 0.001) return showError(err, `De ese sacrificio solo quedan ${num(disp)} kg disponibles${x}.`);
       }
       const total = items.reduce((a, it) => a + Math.round(it.kilos * it.precio_kilo), 0);
