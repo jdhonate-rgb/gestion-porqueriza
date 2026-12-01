@@ -5,6 +5,7 @@ const CARGADORES = {
   inicio: () => import('./modules/inicio.js'),
   lotes: () => import('./modules/lotes.js'),
   'compras-cerdos': () => import('./modules/compras-cerdos.js'),
+  'compra-canal': () => import('./modules/compra-canal.js'),
   'ruta-cobro': () => import('./modules/ruta-cobro.js'),
   cuentas: () => import('./modules/cuentas.js'),
   ventas: () => import('./modules/ventas.js'),
@@ -44,6 +45,7 @@ const NAV = [
   { grupo: 'Operación', items: [
     { id: 'lotes', titulo: 'Lotes', mod: 'lotes' },
     { id: 'compras-cerdos', titulo: 'Compra de cerdos', mod: 'compras-cerdos' },
+    { id: 'compra-canal', titulo: 'Compra y venta en canal', mod: 'compra-canal' },
     { id: 'alimentos', titulo: 'Compra de alimento', mod: 'alimentos' },
     { id: 'bodega', titulo: 'Bodega', mod: 'bodega' },
     { id: 'bajas', titulo: 'Bajas', mod: 'bajas' },
