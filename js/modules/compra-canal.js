@@ -22,6 +22,8 @@ export async function render({ root }) {
   root.querySelector('#btn-compra').addEventListener('click', () => abrirCompra());
   panel.addEventListener('click', (e) => {
     if (e.target.closest('[data-reintentar]')) { cargar(); return; }
+    const pago = e.target.closest('[data-pago]');
+    if (pago) { const compra = compras.find((x) => x.compra_id === pago.dataset.pago); if (compra) abrirPago(compra); return; }
     const b = e.target.closest('[data-op]');
     if (!b) return;
     const canal = canales.find((x) => x.canal_id === b.dataset.id);
@@ -53,6 +55,8 @@ export async function render({ root }) {
         <div class="tile"><strong>${num(suma('kilos_baja'))} kg</strong><span>Dados de baja</span></div>
         <div class="tile"><strong>${num(canales.reduce((a,c) => a + Number(c.kilos_disponibles || 0), 0))} kg</strong><span>Disponibles</span></div>
         <div class="tile"><strong>${money(suma('costo_total'))}</strong><span>Inversión en compras</span></div>
+        <div class="tile"><strong>${money(suma('pagado'))}</strong><span>Pagado a proveedores</span></div>
+        <div class="tile"><strong>${money(suma('saldo_pendiente'))}</strong><span>Pendiente por pagar</span></div>
         <div class="tile"><strong>${money(suma('ingreso_ventas'))}</strong><span>Ingresos por ventas</span></div>
         <div class="tile"><strong class="${suma('utilidad_ventas') >= 0 ? 'ok' : 'deuda'}">${money(suma('utilidad_ventas'))}</strong><span>Margen de kilos vendidos</span></div>
         <div class="tile"><strong class="deuda">${money(suma('costo_perdidas'))}</strong><span>Costo de mermas y bajas</span></div>
@@ -77,15 +81,17 @@ export async function render({ root }) {
       <section class="seccion">
         <h2>Compras registradas</h2>
         ${compras.length ? `<div class="tabla-wrap"><table class="tabla ancha">
-          <thead><tr><th>Fecha</th><th>Proveedor</th><th class="der">Canales</th><th class="der">Kilos</th><th class="der">Inversión</th><th class="der">Ventas</th><th class="der">Costo de pérdidas</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Proveedor</th><th class="der">Canales</th><th class="der">Kilos</th><th class="der">Inversión</th><th class="der">Pagado</th><th class="der">Pendiente</th><th class="der">Ventas</th><th></th></tr></thead>
           <tbody>${compras.map(c => `<tr>
             <td data-label="Fecha">${fdate(c.fecha)}</td>
             <td data-label="Proveedor" class="ancho"><strong>${esc(c.proveedor)}</strong></td>
             <td data-label="Canales" class="der">${num(c.cantidad_canales)}</td>
             <td data-label="Kilos" class="der">${num(c.kilos_comprados)} kg</td>
             <td data-label="Inversión" class="der">${money(c.costo_total)}</td>
+            <td data-label="Pagado" class="der">${money(c.pagado)}</td>
+            <td data-label="Pendiente" class="der ${Number(c.saldo_pendiente) > 0 ? 'deuda' : ''}">${money(c.saldo_pendiente)}</td>
             <td data-label="Ventas" class="der">${money(c.ingreso_ventas)}</td>
-            <td data-label="Costo de pérdidas" class="der">${money(c.costo_perdidas)}</td>
+            <td class="acc">${Number(c.saldo_pendiente) > 0 ? `<button type="button" class="btn-texto" data-pago="${esc(c.compra_id)}">Registrar pago</button>` : '<span class="chip chip-verde">Pagada</span>'}</td>
           </tr>`).join('')}</tbody></table></div>` : '<p class="ayuda">No hay compras registradas.</p>'}
       </section>
       <p class="ayuda">Las ventas de estas canales se hacen por kilos desde el módulo Ventas. El inventario se descuenta automáticamente y los pagos siguen entrando a la cartera y a Cuentas.</p>`;
@@ -99,6 +105,8 @@ export async function render({ root }) {
           <div class="campo"><label for="cc-proveedor">Proveedor</label><input id="cc-proveedor" type="text" maxlength="120" required></div>
           <div class="campo"><label for="cc-precio">Precio de compra por kilo</label><input id="cc-precio" type="text" inputmode="numeric" placeholder="$ 0" required></div>
           <div class="campo"><label for="cc-gastos">Gastos adicionales (opcional)</label><input id="cc-gastos" type="text" inputmode="numeric" placeholder="$ 0"></div>
+          <div class="campo"><label for="cc-pago">Pago inicial (opcional)</label><input id="cc-pago" type="text" inputmode="numeric" placeholder="$ 0"></div>
+          <div class="campo"><label for="cc-metodo">Método del pago inicial</label><select id="cc-metodo"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></div>
         </div>
         <h3 class="sub-titulo">Peso de cada canal</h3>
         <p class="ayuda">Registra cada canal por separado. Así se puede controlar su merma y dar de baja solo lo que corresponda.</p>
@@ -106,6 +114,7 @@ export async function render({ root }) {
         <button type="button" class="btn btn-suave btn-chico" id="cc-agregar">＋ Agregar otra canal</button>
         <div class="campo"><label for="cc-obs">Observación (opcional)</label><textarea id="cc-obs" rows="2"></textarea></div>
         <p class="total-linea">Peso total <strong id="cc-total">0 kg</strong></p>
+        <p class="total-linea">Costo estimado <strong id="cc-costo">$ 0</strong></p>
         <p class="error" id="cc-error" role="alert" hidden></p>
         <div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Guardar compra</button></div>
       </form>` });
@@ -114,6 +123,7 @@ export async function render({ root }) {
     const err = f.querySelector('#cc-error');
     bindMoney(f.querySelector('#cc-precio'));
     bindMoney(f.querySelector('#cc-gastos'));
+    bindMoney(f.querySelector('#cc-pago'));
     const agregar = (valor = '') => {
       const fila = document.createElement('div');
       fila.className = 'rejilla item-venta';
@@ -127,6 +137,8 @@ export async function render({ root }) {
     const total = () => {
       const kg = [...pesos.querySelectorAll('[data-peso]')].reduce((a,x) => a + (Number(x.value) || 0), 0);
       f.querySelector('#cc-total').textContent = num(kg) + ' kg';
+      const costo = kg * readMoney(f.querySelector('#cc-precio')) + readMoney(f.querySelector('#cc-gastos'));
+      f.querySelector('#cc-costo').textContent = money(costo);
     };
     agregar();
     f.querySelector('#cc-agregar').addEventListener('click', () => agregar());
@@ -135,6 +147,7 @@ export async function render({ root }) {
       const proveedor = f.querySelector('#cc-proveedor').value.trim();
       const precio = readMoney(f.querySelector('#cc-precio'));
       const gastos = readMoney(f.querySelector('#cc-gastos'));
+      const pagoInicial = readMoney(f.querySelector('#cc-pago'));
       const lista = [...pesos.querySelectorAll('[data-peso]')].map(x => Number(x.value));
       if (!f.querySelector('#cc-fecha').value) return showError(err, 'Elige la fecha de compra.');
       if (!proveedor) return showError(err, 'Escribe el proveedor.');
@@ -146,8 +159,46 @@ export async function render({ root }) {
             p_fecha: f.querySelector('#cc-fecha').value, p_proveedor: proveedor,
             p_precio_compra_kilo: precio, p_pesos: lista,
             p_gastos_adicionales: gastos, p_observacion: f.querySelector('#cc-obs').value.trim() || null,
+            p_pago_inicial: pagoInicial, p_metodo: pagoInicial > 0 ? f.querySelector('#cc-metodo').value : null,
           }));
           m.close(); toast('Compra de canales registrada'); await cargar();
+        } catch (ex) { showError(err, errMsg(ex)); }
+      });
+    });
+  }
+
+  function abrirPago(compra) {
+    const saldo = Number(compra.saldo_pendiente);
+    const m = modal({ title: 'Registrar pago al proveedor', html: `
+      <form id="f-pago-canal" novalidate>
+        <p class="ayuda">Proveedor: <strong>${esc(compra.proveedor)}</strong><br>Saldo pendiente: <strong>${money(saldo)}</strong></p>
+        <div class="rejilla">
+          <div class="campo"><label for="pc-fecha">Fecha</label><input id="pc-fecha" type="date" value="${today()}" required></div>
+          <div class="campo"><label for="pc-monto">Valor del pago</label><input id="pc-monto" type="text" inputmode="numeric" placeholder="$ 0" required></div>
+          <div class="campo"><label for="pc-metodo">Método</label><select id="pc-metodo"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></div>
+        </div>
+        <div class="campo"><label for="pc-obs">Observación (opcional)</label><textarea id="pc-obs" rows="2"></textarea></div>
+        <p class="error" id="pc-error" role="alert" hidden></p>
+        <div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Guardar pago</button></div>
+      </form>` });
+    const f = m.el.querySelector('#f-pago-canal');
+    const monto = f.querySelector('#pc-monto');
+    const err = f.querySelector('#pc-error');
+    bindMoney(monto);
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault(); err.hidden = true;
+      const valor = readMoney(monto);
+      if (!(valor > 0)) return showError(err, 'Escribe el valor del pago.');
+      if (valor > saldo) return showError(err, 'El pago no puede superar el saldo pendiente.');
+      await withBusy(f.querySelector('[type=submit]'), async () => {
+        try {
+          await q(db.rpc('registrar_pago_compra_canal', {
+            p_compra_id: compra.compra_id, p_monto: valor,
+            p_metodo: f.querySelector('#pc-metodo').value,
+            p_fecha: f.querySelector('#pc-fecha').value || today(),
+            p_observacion: f.querySelector('#pc-obs').value.trim() || null,
+          }));
+          m.close(); toast('Pago al proveedor registrado'); await cargar();
         } catch (ex) { showError(err, errMsg(ex)); }
       });
     });
