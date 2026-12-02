@@ -5,7 +5,7 @@
 - PR: #10 — Rediseño del módulo Compra y venta en canal.
 - Rama: `feat/redisen-compra-venta-canal`.
 - Destino: `main`.
-- Última comparación: 13 commits por delante de `main` y 0 por detrás. Repetir la comparación inmediatamente antes de fusionar.
+- La rama se mantiene separada de `main`; repetir la comparación inmediatamente antes de fusionar y no usar un conteo anterior como criterio de fusión.
 - La migración `compra_canal_tipo_producto_rpc` fue aplicada en Supabase el 2026-12-02 y aparece en el historial de migraciones.
 - Por instrucción del propietario, no se generó un respaldo adicional en esta etapa. Esto no debe confundirse con un respaldo disponible.
 - Se modificó el esquema de producción únicamente para este alcance: columna `tipo_producto`, restricción CHECK, política RLS UPDATE y sobrecarga RPC de 9 parámetros. No se modificaron ni borraron registros históricos.
