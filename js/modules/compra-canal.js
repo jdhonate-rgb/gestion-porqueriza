@@ -1,246 +1,171 @@
-/* Compra de cerdos en canal: inventario comercial independiente de los sacrificios propios. */
-import {
-  db, q, money, num, fdate, today, esc, errMsg, toast, modal, errorHtml, loading,
-  bindMoney, readMoney, withBusy, showError,
-} from '../lib.js';
+/* Compra y venta en canal · inventario comercial conectado a Ventas. */
+import { db, q, money, num, fdate, today, esc, errMsg, toast, modal, errorHtml, loading, bindMoney, readMoney, withBusy, showError } from '../lib.js';
+
+const TIPOS = { canal_entera: 'Canal entera', media_canal: 'Media canal', cortes: 'Cortes' };
+const ESTADOS = {
+  disponible: { texto: 'Disponible', clase: 'chip-verde' },
+  parcial: { texto: 'Parcial', clase: 'chip-ocre' },
+  agotado: { texto: 'Agotado', clase: 'chip-neutro' },
+};
 
 export async function render({ root }) {
-  let compras = [];
-  let canales = [];
-  let carga = 0;
+  let compras = [], canales = [], pagos = [], movimientos = [], tab = 'compras', carga = 0;
+  let filtro = { periodo: 'mes', proveedor: '', estado: '', desde: '', hasta: '' };
+  let umbral = Number(localStorage.getItem('porqueriza_umbral_merma_canal') || 5);
 
-  root.innerHTML = `
-    <header class="page-head">
-      <div>
-        <h1 tabindex="-1">Compra y venta en canal</h1>
-        <p class="sub">Controla las canales compradas, sus kilos disponibles, mermas y bajas. Las ventas se registran desde Ventas.</p>
-      </div>
-      <button type="button" class="btn btn-primario" id="btn-compra">Registrar compra</button>
-    </header>
-    <div id="panel"></div>`;
-  const panel = root.querySelector('#panel');
-  root.querySelector('#btn-compra').addEventListener('click', () => abrirCompra());
+  root.innerHTML = '<header class="page-head canal-head"><div><h1 tabindex="-1">Compra y venta en canal</h1><p class="sub">Controla las canales compradas, sus existencias, pagos y pérdidas. Las ventas se registran únicamente desde Ventas.</p></div><div class="canal-head-acciones"><button type="button" class="btn btn-suave" id="btn-ir-ventas">Ir a Ventas</button><button type="button" class="btn btn-primario" id="btn-compra">Registrar compra</button></div></header><div id="canal-panel">' + loading() + '</div>';
+  const panel = root.querySelector('#canal-panel');
+  root.querySelector('#btn-compra').addEventListener('click', abrirCompra);
+  root.querySelector('#btn-ir-ventas').addEventListener('click', () => { location.hash = '#/ventas'; });
+
   panel.addEventListener('click', (e) => {
-    if (e.target.closest('[data-reintentar]')) { cargar(); return; }
-    const pago = e.target.closest('[data-pago]');
-    if (pago) { const compra = compras.find((x) => x.compra_id === pago.dataset.pago); if (compra) abrirPago(compra); return; }
-    const b = e.target.closest('[data-op]');
+    const b = e.target.closest('button');
     if (!b) return;
-    const canal = canales.find((x) => x.canal_id === b.dataset.id);
-    if (canal) abrirMovimiento(canal, b.dataset.op);
+    if (b.hasAttribute('data-reintentar')) return cargar();
+    if (b.dataset.tab) { tab = b.dataset.tab; return pintar(); }
+    if (b.dataset.aplicar !== undefined) { leerFiltros(); return pintar(); }
+    if (b.dataset.umbral !== undefined) return guardarUmbral();
+    if (b.dataset.detalle) { const c = compras.find(x => x.compra_id === b.dataset.detalle); if (c) verDetalle(c); return; }
+    if (b.dataset.pago) { const c = compras.find(x => x.compra_id === b.dataset.pago); if (c) abrirPago(c); return; }
+    if (b.dataset.op) { const c = canales.find(x => x.canal_id === b.dataset.id); if (c) abrirMovimiento(c, b.dataset.op); }
+  });
+  panel.addEventListener('change', (e) => {
+    if (e.target.matches('[data-periodo]')) panel.querySelector('[data-rango]').hidden = e.target.value !== 'rango';
   });
 
   async function cargar() {
-    const mi = ++carga;
-    panel.innerHTML = loading();
+    const id = ++carga; panel.innerHTML = loading();
     try {
-      [compras, canales] = await Promise.all([
+      const r = await Promise.all([
         q(db.from('v_compras_canal_resumen').select('*').order('fecha', { ascending: false })),
         q(db.from('v_canal_comercial_disponible').select('*').order('fecha', { ascending: false }).order('canal_id')),
+        q(db.from('pagos_compra_canal').select('*').order('fecha', { ascending: false }).order('created_at', { ascending: false })),
+        q(db.from('movimientos_canal').select('*').order('fecha', { ascending: false }).order('created_at', { ascending: false })),
       ]);
-      if (mi !== carga) return;
+      if (id !== carga) return;
+      compras = r[0] || []; canales = r[1] || []; pagos = r[2] || []; movimientos = r[3] || [];
+      try {
+        const tipos = await q(db.from('compras_canal').select('id,tipo_producto'));
+        const map = new Map(tipos.map(x => [x.id, x.tipo_producto]));
+        compras.forEach(c => { c.tipo_producto = map.get(c.compra_id) || null; });
+      } catch (_) { compras.forEach(c => { c.tipo_producto = null; }); }
+      pagos.forEach(p => { p.compra = compras.find(c => c.compra_id === p.compra_id); });
+      movimientos.forEach(m => { m.canal = canales.find(c => c.canal_id === m.canal_id); });
       pintar();
     } catch (e) {
-      if (mi === carga) panel.innerHTML = errorHtml(e);
+      if (id === carga) panel.innerHTML = errorHtml(e) + '<button class="btn btn-suave" data-reintentar>Reintentar</button>';
     }
   }
 
+  function fechas() {
+    const hoy = new Date(), fin = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+    if (filtro.periodo === 'todo') return { desde: '', hasta: '' };
+    if (filtro.periodo === 'rango') return { desde: filtro.desde, hasta: filtro.hasta };
+    let ini = new Date(fin);
+    if (filtro.periodo === 'semana') ini.setDate(fin.getDate() - ((fin.getDay() + 6) % 7));
+    else if (filtro.periodo === 'mes') ini = new Date(fin.getFullYear(), fin.getMonth(), 1);
+    return { desde: ini.toISOString().slice(0, 10), hasta: fin.toISOString().slice(0, 10) };
+  }
+  function leerFiltros() {
+    filtro = { periodo: panel.querySelector('[data-periodo]').value, proveedor: panel.querySelector('[data-proveedor]').value,
+      estado: panel.querySelector('[data-estado]').value, desde: panel.querySelector('[data-desde]')?.value || '',
+      hasta: panel.querySelector('[data-hasta]')?.value || '' };
+  }
+  function estado(c) {
+    const cs = canales.filter(x => x.compra_id === c.compra_id);
+    const disp = cs.reduce((a, x) => a + Number(x.kilos_disponibles || 0), 0);
+    const parcial = Number(c.kilos_vendidos || 0) > 0 || Number(c.kilos_merma || 0) > 0 || Number(c.kilos_baja || 0) > 0;
+    const key = disp <= 0.001 ? 'agotado' : parcial ? 'parcial' : 'disponible';
+    return { ...ESTADOS[key], key, disponible: disp, deuda: Number(c.saldo_pendiente || 0) > 0 };
+  }
+  function filtradas() {
+    const r = fechas();
+    return compras.filter(c => {
+      if (r.desde && c.fecha < r.desde) return false;
+      if (r.hasta && c.fecha > r.hasta) return false;
+      if (filtro.proveedor && c.proveedor !== filtro.proveedor) return false;
+      const st = estado(c);
+      return !filtro.estado || (filtro.estado === 'deuda' ? st.deuda : st.key === filtro.estado);
+    });
+  }
   function pintar() {
-    const suma = (campo) => compras.reduce((a, x) => a + Number(x[campo] || 0), 0);
-    panel.innerHTML = `
-      <div class="tiles">
-        <div class="tile"><strong>${num(suma('kilos_comprados'))} kg</strong><span>Comprados</span></div>
-        <div class="tile"><strong>${num(suma('kilos_vendidos'))} kg</strong><span>Vendidos</span></div>
-        <div class="tile"><strong>${num(suma('kilos_merma'))} kg</strong><span>Mermas</span></div>
-        <div class="tile"><strong>${num(suma('kilos_baja'))} kg</strong><span>Dados de baja</span></div>
-        <div class="tile"><strong>${num(canales.reduce((a,c) => a + Number(c.kilos_disponibles || 0), 0))} kg</strong><span>Disponibles</span></div>
-        <div class="tile"><strong>${money(suma('costo_total'))}</strong><span>Inversión en compras</span></div>
-        <div class="tile"><strong>${money(suma('pagado'))}</strong><span>Pagado a proveedores</span></div>
-        <div class="tile"><strong>${money(suma('saldo_pendiente'))}</strong><span>Pendiente por pagar</span></div>
-        <div class="tile"><strong>${money(suma('ingreso_ventas'))}</strong><span>Ingresos por ventas</span></div>
-        <div class="tile"><strong class="${suma('utilidad_ventas') >= 0 ? 'ok' : 'deuda'}">${money(suma('utilidad_ventas'))}</strong><span>Margen de kilos vendidos</span></div>
-        <div class="tile"><strong class="deuda">${money(suma('costo_perdidas'))}</strong><span>Costo de mermas y bajas</span></div>
-        <div class="tile"><strong class="${suma('resultado_despues_perdidas') >= 0 ? 'ok' : 'deuda'}">${money(suma('resultado_despues_perdidas'))}</strong><span>Resultado de ventas menos pérdidas</span></div>
-      </div>
-      <section class="seccion">
-        <h2>Inventario por canal</h2>
-        ${canales.length ? `<div class="tabla-wrap"><table class="tabla ancha">
-          <thead><tr><th>Compra / proveedor</th><th class="der">Peso inicial</th><th class="der">Merma</th><th class="der">Baja</th><th class="der">Vendido</th><th class="der">Disponible</th><th></th></tr></thead>
-          <tbody>${canales.map(c => `<tr>
-            <td data-label="Compra / proveedor" class="ancho"><strong>${esc(c.proveedor)}</strong><span class="obs">${fdate(c.fecha)} · Canal ${num(c.numero_canal)}</span></td>
-            <td data-label="Peso inicial" class="der">${num(c.peso_inicial_kg)} kg</td>
-            <td data-label="Merma" class="der">${num(c.merma_kg)} kg</td>
-            <td data-label="Baja" class="der">${num(c.baja_kg)} kg</td>
-            <td data-label="Vendido" class="der">${num(c.kilos_vendidos)} kg</td>
-            <td data-label="Disponible" class="der"><strong>${num(c.kilos_disponibles)} kg</strong></td>
-            <td class="acc">
-              ${Number(c.kilos_disponibles) > 0 ? `<button type="button" class="btn-texto" data-op="merma" data-id="${esc(c.canal_id)}">Merma</button>
-              <button type="button" class="btn-texto peligro" data-op="baja" data-id="${esc(c.canal_id)}">Dar de baja</button>` : '<span class="obs">Sin saldo</span>'}
-            </td>
-          </tr>`).join('')}</tbody></table></div>` : '<div class="vacio"><p>Aún no hay canales compradas. Registra la primera compra para iniciar el inventario comercial.</p></div>'}
-      </section>
-      <section class="seccion">
-        <h2>Compras registradas</h2>
-        ${compras.length ? `<div class="tabla-wrap"><table class="tabla ancha">
-          <thead><tr><th>Fecha</th><th>Proveedor</th><th class="der">Canales</th><th class="der">Kilos</th><th class="der">Inversión</th><th class="der">Pagado</th><th class="der">Pendiente</th><th class="der">Ventas</th><th></th></tr></thead>
-          <tbody>${compras.map(c => `<tr>
-            <td data-label="Fecha">${fdate(c.fecha)}</td>
-            <td data-label="Proveedor" class="ancho"><strong>${esc(c.proveedor)}</strong></td>
-            <td data-label="Canales" class="der">${num(c.cantidad_canales)}</td>
-            <td data-label="Kilos" class="der">${num(c.kilos_comprados)} kg</td>
-            <td data-label="Inversión" class="der">${money(c.costo_total)}</td>
-            <td data-label="Pagado" class="der">${money(c.pagado)}</td>
-            <td data-label="Pendiente" class="der ${Number(c.saldo_pendiente) > 0 ? 'deuda' : ''}">${money(c.saldo_pendiente)}</td>
-            <td data-label="Ventas" class="der">${money(c.ingreso_ventas)}</td>
-            <td class="acc">${Number(c.saldo_pendiente) > 0 ? `<button type="button" class="btn-texto" data-pago="${esc(c.compra_id)}">Registrar pago</button>` : '<span class="chip chip-verde">Pagada</span>'}</td>
-          </tr>`).join('')}</tbody></table></div>` : '<p class="ayuda">No hay compras registradas.</p>'}
-      </section>
-      <p class="ayuda">Las ventas de estas canales se hacen por kilos desde el módulo Ventas. El inventario se descuenta automáticamente y los pagos siguen entrando a la cartera y a Cuentas.</p>`;
+    const lista = filtradas();
+    const sum = k => lista.reduce((a, c) => a + Number(c[k] || 0), 0);
+    const kgDisp = lista.reduce((a, c) => a + estado(c).disponible, 0);
+    const kgComprados = sum('kilos_comprados');
+    const pctMerma = kgComprados ? sum('kilos_merma') / kgComprados * 100 : 0;
+    const proveedores = [...new Set(compras.map(c => c.proveedor).filter(Boolean))].sort();
+    const filas = lista.map(c => {
+      const st = estado(c), pct = Number(c.kilos_comprados) > 0 ? Math.min(100, st.disponible / Number(c.kilos_comprados) * 100) : 0;
+      return '<tr><td data-label="Fecha">' + fdate(c.fecha) + '</td><td data-label="Proveedor"><strong>' + esc(c.proveedor) + '</strong><span class="obs">' + (TIPOS[c.tipo_producto] || 'Histórico sin clasificar') + '</span></td><td data-label="Canal / lote">' + esc(c.compra_id.slice(0, 8).toUpperCase()) + '</td><td class="der">' + num(c.kilos_comprados) + ' kg</td><td class="der">' + money(c.precio_compra_kilo) + '</td><td class="der">' + money(c.costo_total) + '</td><td class="der">' + money(c.pagado) + '</td><td class="der ' + (st.deuda ? 'deuda' : '') + '">' + money(c.saldo_pendiente) + '</td><td><strong>' + num(st.disponible) + ' kg</strong><div class="canal-progress"><i style="width:' + pct + '%"></i></div></td><td><span class="chip ' + st.clase + '">' + st.texto + '</span>' + (st.deuda ? '<span class="chip chip-rojo">Con deuda</span>' : '') + '</td><td class="acc"><button class="btn-texto" data-detalle="' + esc(c.compra_id) + '">Ver detalle</button>' + (st.deuda ? '<button class="btn-texto" data-pago="' + esc(c.compra_id) + '">Registrar pago</button>' : '') + '</td></tr>';
+    }).join('');
+    panel.innerHTML =
+      '<section class="canal-filtros"><div class="campo"><label>Periodo</label><select data-periodo>' +
+      ['hoy|Hoy','semana|Esta semana','mes|Este mes','rango|Rango personalizado','todo|Todo'].map(x => { const a=x.split('|'); return '<option value="' + a[0] + '" ' + (filtro.periodo===a[0]?'selected':'') + '>' + a[1] + '</option>'; }).join('') +
+      '</select></div><div class="campo"><label>Proveedor</label><select data-proveedor><option value="">Todos</option>' + proveedores.map(p => '<option value="' + esc(p) + '" ' + (filtro.proveedor===p?'selected':'') + '>' + esc(p) + '</option>').join('') +
+      '</select></div><div class="campo"><label>Estado</label><select data-estado>' +
+      ['|Todos','disponible|Disponible','parcial|Parcial','agotado|Agotado','deuda|Con deuda'].map(x => { const a=x.split('|'); return '<option value="' + a[0] + '" ' + (filtro.estado===a[0]?'selected':'') + '>' + a[1] + '</option>'; }).join('') +
+      '</select></div><div class="canal-rango" data-rango ' + (filtro.periodo!=='rango'?'hidden':'') + '><div class="campo"><label>Desde</label><input type="date" data-desde value="' + esc(filtro.desde) + '"></div><div class="campo"><label>Hasta</label><input type="date" data-hasta value="' + esc(filtro.hasta) + '"></div></div><button class="btn btn-suave" data-aplicar type="button">Aplicar filtros</button></section>' +
+      '<section class="canal-kpis"><article class="canal-kpi"><strong>' + num(kgDisp) + ' kg</strong><span>Kg disponibles</span></article><article class="canal-kpi"><strong>' + num(sum('kilos_vendidos')) + ' kg</strong><span>Kg vendidos</span></article><article class="canal-kpi"><strong>' + money(sum('costo_total')) + '</strong><span>Inversión en compras</span></article><article class="canal-kpi"><strong class="' + (sum('resultado_despues_perdidas')>=0?'ok':'deuda') + '">' + money(sum('resultado_despues_perdidas')) + '</strong><span>Resultado · ventas menos pérdidas</span></article></section>' +
+      '<section class="canal-resumen"><article class="canal-bloque"><h2>Inventario</h2><dl><div><dt>Comprados</dt><dd>' + num(kgComprados) + ' kg</dd></div><div><dt>Vendidos</dt><dd>' + num(sum('kilos_vendidos')) + ' kg</dd></div><div><dt>Mermas</dt><dd>' + num(sum('kilos_merma')) + ' kg</dd></div><div><dt>Dados de baja</dt><dd>' + num(sum('kilos_baja')) + ' kg</dd></div><div><dt>Disponibles</dt><dd>' + num(kgDisp) + ' kg</dd></div></dl></article>' +
+      '<article class="canal-bloque"><h2>Pagos a proveedores</h2><dl><div><dt>Pagado</dt><dd>' + money(sum('pagado')) + '</dd></div><div><dt>Pendiente por pagar</dt><dd class="' + (sum('saldo_pendiente')>0?'deuda':'') + '">' + money(sum('saldo_pendiente')) + '</dd></div><div><dt>Compras con deuda</dt><dd>' + lista.filter(c=>Number(c.saldo_pendiente)>0).length + '</dd></div></dl></article>' +
+      '<article class="canal-bloque"><h2>Rentabilidad</h2><dl><div><dt>Ingresos por ventas</dt><dd>' + money(sum('ingreso_ventas')) + '</dd></div><div><dt>Margen de kilos vendidos</dt><dd>' + money(sum('utilidad_ventas')) + '</dd></div><div><dt>Costo de mermas y bajas</dt><dd class="deuda">' + money(sum('costo_perdidas')) + '</dd></div><div><dt>Merma sobre comprado</dt><dd>' + num(pctMerma) + '%</dd></div></dl>' +
+      (pctMerma>umbral?'<p class="canal-alerta">Alerta: la merma supera el ' + num(umbral) + '% configurado.</p>':'') +
+      '<div class="canal-config"><label for="canal-umbral">Alerta de merma (%)</label><input id="canal-umbral" type="number" min="0" max="100" step="0.5" value="' + umbral + '"><button type="button" class="btn btn-suave btn-chico" data-umbral>Guardar</button></div></article></section>' +
+      '<section class="canal-tabla-seccion"><div class="canal-tabla-cab"><h2>Compras registradas</h2><span>' + lista.length + ' compras</span></div><div class="tabla-wrap"><table class="tabla ancha canal-tabla"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Canal / lote</th><th>Kg comprados</th><th>Precio/kg</th><th>Total</th><th>Pagado</th><th>Saldo</th><th>Kg disponibles</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>' + (filas || '<tr><td colspan="11">No hay compras para estos filtros.</td></tr>') + '</tbody></table></div></section>' +
+      '<nav class="canal-tabs"><button data-tab="compras" class="' + (tab==='compras'?'activa':'') + '">Compras</button><button data-tab="movimientos" class="' + (tab==='movimientos'?'activa':'') + '">Mermas y bajas</button><button data-tab="pagos" class="' + (tab==='pagos'?'activa':'') + '">Pagos a proveedores</button><button data-tab="existencias" class="' + (tab==='existencias'?'activa':'') + '">Existencias</button></nav><section class="canal-tab-contenido">' + contenidoTab() + '</section><p class="ayuda">Las ventas se registran desde Ventas. Cada venta descuenta kilos de su canal de origen; el inventario disponible se calcula en Supabase.</p>';
+  }
+  function contenidoTab() {
+    if (tab === 'compras') return '<p class="ayuda">Selecciona “Ver detalle” en una compra para consultar canales, pagos y movimientos.</p>';
+    if (tab === 'movimientos') {
+      const rows = movimientos.map(m => '<tr><td>' + fdate(m.fecha) + '</td><td>' + esc(m.canal?.proveedor || 'Compra') + '</td><td>' + (m.tipo==='merma'?'Merma':'Baja') + '</td><td class="der">' + num(m.kilos) + ' kg</td><td>' + esc(m.motivo || m.observacion || '—') + '</td></tr>').join('');
+      return '<h2>Mermas y bajas registradas</h2><div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Tipo</th><th>Kilos</th><th>Motivo / observación</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5">No hay movimientos registrados.</td></tr>') + '</tbody></table></div>';
+    }
+    if (tab === 'pagos') {
+      const rows = pagos.map(p => '<tr><td>' + fdate(p.fecha) + '</td><td>' + esc(p.compra?.proveedor || 'Compra') + '</td><td>' + esc(p.metodo || '—') + '</td><td class="der">' + money(p.monto) + '</td><td>' + esc(p.observacion || '—') + '</td></tr>').join('');
+      return '<h2>Pagos a proveedores</h2><div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Método</th><th>Valor</th><th>Observación</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5">No hay pagos registrados.</td></tr>') + '</tbody></table></div>';
+    }
+    const rows = canales.map(c => {
+      const pct = Number(c.peso_inicial_kg)>0 ? Math.min(100,Number(c.kilos_disponibles)/Number(c.peso_inicial_kg)*100) : 0;
+      const key = Number(c.kilos_disponibles)<=0.001?'agotado':(Number(c.kilos_vendidos)>0||Number(c.merma_kg)>0||Number(c.baja_kg)>0?'parcial':'disponible');
+      return '<tr><td>' + fdate(c.fecha) + '</td><td>' + esc(c.proveedor) + '</td><td>Canal ' + num(c.numero_canal) + '</td><td class="der">' + num(c.peso_inicial_kg) + ' kg</td><td class="der">' + num(c.kilos_vendidos) + ' kg</td><td class="der">' + num(c.merma_kg) + ' kg</td><td class="der">' + num(c.baja_kg) + ' kg</td><td><strong>' + num(c.kilos_disponibles) + ' kg</strong><div class="canal-progress"><i style="width:' + pct + '%"></i></div></td><td><span class="chip ' + ESTADOS[key].clase + '">' + ESTADOS[key].texto + '</span></td><td class="acc">' + (Number(c.kilos_disponibles)>0?'<button class="btn-texto" data-op="merma" data-id="' + esc(c.canal_id) + '">Merma</button><button class="btn-texto peligro" data-op="baja" data-id="' + esc(c.canal_id) + '">Dar de baja</button>':'—') + '</td></tr>';
+    }).join('');
+    return '<h2>Existencias por canal</h2><div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Canal</th><th>Comprado</th><th>Vendido</th><th>Merma</th><th>Baja</th><th>Disponible</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>' + (rows || '<tr><td colspan="10">No hay existencias registradas.</td></tr>') + '</tbody></table></div>';
+  }
+  function guardarUmbral() {
+    const n = Number(panel.querySelector('#canal-umbral').value);
+    if (!Number.isFinite(n)||n<0||n>100) return toast('El porcentaje debe estar entre 0 y 100.','mal');
+    umbral=n; localStorage.setItem('porqueriza_umbral_merma_canal',String(n)); toast('Umbral guardado'); pintar();
+  }
+  function verDetalle(c) {
+    const cs=canales.filter(x=>x.compra_id===c.compra_id), ps=pagos.filter(x=>x.compra_id===c.compra_id);
+    const disp=cs.reduce((a,x)=>a+Number(x.kilos_disponibles||0),0), kg=Number(c.kilos_comprados||0), pct=kg?Math.min(100,disp/kg*100):0;
+    const m=modal({title:'Detalle de compra',wide:true,html:'<div class="canal-detalle"><div class="canal-detalle-grid"><div><span>Proveedor</span><strong>'+esc(c.proveedor)+'</strong></div><div><span>Fecha</span><strong>'+fdate(c.fecha)+'</strong></div><div><span>Producto</span><strong>'+(TIPOS[c.tipo_producto]||'Histórico sin clasificar')+'</strong></div><div><span>Kilos comprados</span><strong>'+num(kg)+' kg</strong></div><div><span>Precio/kg</span><strong>'+money(c.precio_compra_kilo)+'</strong></div><div><span>Total</span><strong>'+money(c.costo_total)+'</strong></div><div><span>Pagado</span><strong>'+money(c.pagado)+'</strong></div><div><span>Saldo</span><strong class="'+(Number(c.saldo_pendiente)>0?'deuda':'')+'">'+money(c.saldo_pendiente)+'</strong></div></div><p class="ayuda">Disponibles: <strong>'+num(disp)+' kg de '+num(kg)+' kg</strong></p><div class="canal-progress grande"><i style="width:'+pct+'%"></i></div><h3>Canales de esta compra</h3><div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Canal</th><th>Inicial</th><th>Vendido</th><th>Merma</th><th>Baja</th><th>Disponible</th></tr></thead><tbody>'+cs.map(x=>'<tr><td>Canal '+num(x.numero_canal)+'</td><td>'+num(x.peso_inicial_kg)+'</td><td>'+num(x.kilos_vendidos)+'</td><td>'+num(x.merma_kg)+'</td><td>'+num(x.baja_kg)+'</td><td>'+num(x.kilos_disponibles)+'</td></tr>').join('')+'</tbody></table></div><h3>Pagos al proveedor</h3><div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Fecha</th><th>Método</th><th>Valor</th><th>Observación</th></tr></thead><tbody>'+ps.map(p=>'<tr><td>'+fdate(p.fecha)+'</td><td>'+esc(p.metodo||'—')+'</td><td>'+money(p.monto)+'</td><td>'+esc(p.observacion||'—')+'</td></tr>').join('')+'</tbody></table></div><div class="acciones-form">'+(Number(c.saldo_pendiente)>0?'<button class="btn btn-primario" id="detalle-pago">Registrar pago</button>':'')+'<button class="btn btn-suave" data-cerrar>Cerrar</button></div></div>'});
+    m.el.querySelector('#detalle-pago')?.addEventListener('click',()=>{m.close();abrirPago(c);});
   }
 
   function abrirCompra() {
-    const m = modal({ title: 'Registrar compra de carne en canal', wide: true, html: `
-      <form id="f-compra" novalidate>
-        <div class="rejilla">
-          <div class="campo"><label for="cc-fecha">Fecha de compra</label><input id="cc-fecha" type="date" value="${today()}" required></div>
-          <div class="campo"><label for="cc-proveedor">Proveedor</label><input id="cc-proveedor" type="text" maxlength="120" required></div>
-          <div class="campo"><label for="cc-precio">Precio de compra por kilo</label><input id="cc-precio" type="text" inputmode="numeric" placeholder="$ 0" required></div>
-          <div class="campo"><label for="cc-gastos">Gastos adicionales (opcional)</label><input id="cc-gastos" type="text" inputmode="numeric" placeholder="$ 0"></div>
-          <div class="campo"><label for="cc-pago">Pago inicial (opcional)</label><input id="cc-pago" type="text" inputmode="numeric" placeholder="$ 0"></div>
-          <div class="campo"><label for="cc-metodo">Método del pago inicial</label><select id="cc-metodo"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></div>
-        </div>
-        <h3 class="sub-titulo">Peso de cada canal</h3>
-        <p class="ayuda">Registra cada canal por separado. Así se puede controlar su merma y dar de baja solo lo que corresponda.</p>
-        <div id="cc-pesos"></div>
-        <button type="button" class="btn btn-suave btn-chico" id="cc-agregar">＋ Agregar otra canal</button>
-        <div class="campo"><label for="cc-obs">Observación (opcional)</label><textarea id="cc-obs" rows="2"></textarea></div>
-        <p class="total-linea">Peso total <strong id="cc-total">0 kg</strong></p>
-        <p class="total-linea">Costo estimado <strong id="cc-costo">$ 0</strong></p>
-        <p class="error" id="cc-error" role="alert" hidden></p>
-        <div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Guardar compra</button></div>
-      </form>` });
-    const f = m.el.querySelector('#f-compra');
-    const pesos = f.querySelector('#cc-pesos');
-    const err = f.querySelector('#cc-error');
-    bindMoney(f.querySelector('#cc-precio'));
-    bindMoney(f.querySelector('#cc-gastos'));
-    bindMoney(f.querySelector('#cc-pago'));
-    const agregar = (valor = '') => {
-      const fila = document.createElement('div');
-      fila.className = 'rejilla item-venta';
-      fila.innerHTML = `<div class="campo"><label>Peso canal (kg)</label><input type="number" min="0.01" step="0.01" inputmode="decimal" data-peso value="${esc(valor)}" required></div>
-        <div class="campo item-pie"><span class="obs">Una fila por canal</span><button type="button" class="btn-texto peligro" data-quitar>Quitar</button></div>`;
-      fila.querySelector('[data-quitar]').addEventListener('click', () => { if (pesos.children.length > 1) { fila.remove(); total(); } else showError(err, 'La compra necesita al menos una canal.'); });
-      fila.querySelector('[data-peso]').addEventListener('input', total);
-      pesos.appendChild(fila);
-      total();
-    };
-    const total = () => {
-      const kg = [...pesos.querySelectorAll('[data-peso]')].reduce((a,x) => a + (Number(x.value) || 0), 0);
-      f.querySelector('#cc-total').textContent = num(kg) + ' kg';
-      const costo = kg * readMoney(f.querySelector('#cc-precio')) + readMoney(f.querySelector('#cc-gastos'));
-      f.querySelector('#cc-costo').textContent = money(costo);
-    };
-    agregar();
-    f.querySelector('#cc-precio').addEventListener('input', total);
-    f.querySelector('#cc-gastos').addEventListener('input', total);
-    f.querySelector('#cc-agregar').addEventListener('click', () => agregar());
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault(); err.hidden = true;
-      const proveedor = f.querySelector('#cc-proveedor').value.trim();
-      const precio = readMoney(f.querySelector('#cc-precio'));
-      const gastos = readMoney(f.querySelector('#cc-gastos'));
-      const pagoInicial = readMoney(f.querySelector('#cc-pago'));
-      const lista = [...pesos.querySelectorAll('[data-peso]')].map(x => Number(x.value));
-      if (!f.querySelector('#cc-fecha').value) return showError(err, 'Elige la fecha de compra.');
-      if (!proveedor) return showError(err, 'Escribe el proveedor.');
-      if (!(precio > 0)) return showError(err, 'Escribe el precio de compra por kilo.');
-      if (!lista.length || lista.some(x => !(x > 0) || !Number.isFinite(x))) return showError(err, 'Revisa el peso de cada canal.');
-      await withBusy(f.querySelector('[type=submit]'), async () => {
-        try {
-          await q(db.rpc('registrar_compra_canal', {
-            p_fecha: f.querySelector('#cc-fecha').value, p_proveedor: proveedor,
-            p_precio_compra_kilo: precio, p_pesos: lista,
-            p_gastos_adicionales: gastos, p_observacion: f.querySelector('#cc-obs').value.trim() || null,
-            p_pago_inicial: pagoInicial, p_metodo: pagoInicial > 0 ? f.querySelector('#cc-metodo').value : null,
-          }));
-          m.close(); toast('Compra de canales registrada'); await cargar();
-        } catch (ex) { showError(err, errMsg(ex)); }
-      });
+    const m=modal({title:'Registrar compra de carne en canal',wide:true,html:'<form id="f-compra" novalidate><h3 class="sub-titulo">Proveedor y fecha</h3><div class="rejilla"><div class="campo"><label>Proveedor</label><input id="cc-proveedor" maxlength="120" required></div><div class="campo"><label>Fecha</label><input id="cc-fecha" type="date" value="'+today()+'" required></div></div><h3 class="sub-titulo">Producto</h3><div class="rejilla"><div class="campo"><label>Tipo</label><select id="cc-tipo" required><option value="">Selecciona</option><option value="canal_entera">Canal entera</option><option value="media_canal">Media canal</option><option value="cortes">Cortes</option></select></div><div class="campo"><label>Precio por kg</label><input id="cc-precio" inputmode="numeric" placeholder="$ 0" required></div><div class="campo"><label>Gastos adicionales</label><input id="cc-gastos" inputmode="numeric" placeholder="$ 0"></div></div><p class="ayuda">Registra cada canal por separado para controlar sus mermas y bajas.</p><div id="cc-pesos"></div><button type="button" class="btn btn-suave btn-chico" id="cc-agregar">＋ Agregar otra canal</button><h3 class="sub-titulo">Pago</h3><div class="rejilla"><div class="campo"><label>Condición</label><select id="cc-condicion"><option value="contado">Contado</option><option value="credito">Crédito</option></select></div><div class="campo"><label>Valor abonado</label><input id="cc-pago" inputmode="numeric" placeholder="$ 0"></div><div class="campo"><label>Método</label><select id="cc-metodo"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></div></div><div class="campo"><label>Observaciones</label><textarea id="cc-obs" rows="2"></textarea></div><div class="canal-form-resumen"><div>Peso total <strong id="cc-total">0 kg</strong></div><div>Total compra <strong id="cc-costo">$ 0</strong></div><div>Saldo pendiente <strong id="cc-saldo">$ 0</strong></div></div><p class="error" id="cc-error" role="alert" hidden></p><div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Guardar compra</button></div></form>'});
+    const f=m.el.querySelector('#f-compra'), pesos=f.querySelector('#cc-pesos'), err=f.querySelector('#cc-error');
+    ['#cc-precio','#cc-gastos','#cc-pago'].forEach(s=>bindMoney(f.querySelector(s)));
+    const total=()=>{const kg=[...pesos.querySelectorAll('[data-peso]')].reduce((a,x)=>a+(Number(x.value)||0),0), val=kg*readMoney(f.querySelector('#cc-precio'))+readMoney(f.querySelector('#cc-gastos')), ab=readMoney(f.querySelector('#cc-pago'));f.querySelector('#cc-total').textContent=num(kg)+' kg';f.querySelector('#cc-costo').textContent=money(val);f.querySelector('#cc-saldo').textContent=money(Math.max(0,val-ab));};
+    const agregar=()=>{const d=document.createElement('div');d.className='rejilla item-venta';d.innerHTML='<div class="campo"><label>Peso de canal (kg)</label><input type="number" min="0.01" step="0.01" data-peso required></div><div class="campo item-pie"><span class="obs">Una fila por canal</span><button type="button" class="btn-texto peligro" data-quitar>Quitar</button></div>';d.querySelector('[data-peso]').addEventListener('input',total);d.querySelector('[data-quitar]').addEventListener('click',()=>{if(pesos.children.length>1){d.remove();total();}else showError(err,'La compra necesita al menos una canal.');});pesos.appendChild(d);total();};
+    agregar();['#cc-precio','#cc-gastos','#cc-pago'].forEach(s=>f.querySelector(s).addEventListener('input',total));f.querySelector('#cc-agregar').addEventListener('click',agregar);
+    f.querySelector('#cc-condicion').addEventListener('change',()=>{if(f.querySelector('#cc-condicion').value==='contado'){const p=f.querySelector('#cc-pago');p.value='';}total();});
+    f.addEventListener('submit',async e=>{e.preventDefault();err.hidden=true;const proveedor=f.querySelector('#cc-proveedor').value.trim(),tipo=f.querySelector('#cc-tipo').value,precio=readMoney(f.querySelector('#cc-precio')),gastos=readMoney(f.querySelector('#cc-gastos')),abono=readMoney(f.querySelector('#cc-pago')),lista=[...pesos.querySelectorAll('[data-peso]')].map(x=>Number(x.value)),importe=lista.reduce((a,x)=>a+x,0)*precio+gastos,cond=f.querySelector('#cc-condicion').value;
+      if(!proveedor)return showError(err,'Escribe el proveedor.');if(!TIPOS[tipo])return showError(err,'Selecciona un tipo de producto válido.');if(!(precio>0))return showError(err,'El precio por kg debe ser mayor que cero.');if(!lista.length||lista.some(x=>!(x>0)||!Number.isFinite(x)))return showError(err,'Revisa los kilos de cada canal.');if(abono<0||abono>importe)return showError(err,'El abono no puede superar el total.');if(cond==='contado'&&Math.abs(abono-importe)>0.01)return showError(err,'En una compra de contado registra el pago completo.');if(cond==='credito'&&abono>=importe)return showError(err,'En una compra a crédito debe quedar saldo pendiente.');
+      await withBusy(f.querySelector('[type=submit]'),async()=>{try{await q(db.rpc('registrar_compra_canal',{p_fecha:f.querySelector('#cc-fecha').value,p_proveedor:proveedor,p_precio_compra_kilo:precio,p_pesos:lista,p_gastos_adicionales:gastos,p_observacion:f.querySelector('#cc-obs').value.trim()||null,p_pago_inicial:abono,p_metodo:abono>0?f.querySelector('#cc-metodo').value:null,p_tipo_producto:tipo}));m.close();toast('Compra registrada y enviada al inventario comercial');await cargar();}catch(ex){const msg=errMsg(ex);showError(err,/function .*registrar_compra_canal.*not found|schema cache|tipo_producto/i.test(msg)?'La migración de tipo de producto aún no está aplicada. No se registró la compra.':msg);}});
     });
   }
-
-  function abrirPago(compra) {
-    const saldo = Number(compra.saldo_pendiente);
-    const m = modal({ title: 'Registrar pago al proveedor', html: `
-      <form id="f-pago-canal" novalidate>
-        <p class="ayuda">Proveedor: <strong>${esc(compra.proveedor)}</strong><br>Saldo pendiente: <strong>${money(saldo)}</strong></p>
-        <div class="rejilla">
-          <div class="campo"><label for="pc-fecha">Fecha</label><input id="pc-fecha" type="date" value="${today()}" required></div>
-          <div class="campo"><label for="pc-monto">Valor del pago</label><input id="pc-monto" type="text" inputmode="numeric" placeholder="$ 0" required></div>
-          <div class="campo"><label for="pc-metodo">Método</label><select id="pc-metodo"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></div>
-        </div>
-        <div class="campo"><label for="pc-obs">Observación (opcional)</label><textarea id="pc-obs" rows="2"></textarea></div>
-        <p class="error" id="pc-error" role="alert" hidden></p>
-        <div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Guardar pago</button></div>
-      </form>` });
-    const f = m.el.querySelector('#f-pago-canal');
-    const monto = f.querySelector('#pc-monto');
-    const err = f.querySelector('#pc-error');
-    bindMoney(monto);
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault(); err.hidden = true;
-      const valor = readMoney(monto);
-      if (!(valor > 0)) return showError(err, 'Escribe el valor del pago.');
-      if (valor > saldo) return showError(err, 'El pago no puede superar el saldo pendiente.');
-      await withBusy(f.querySelector('[type=submit]'), async () => {
-        try {
-          await q(db.rpc('registrar_pago_compra_canal', {
-            p_compra_id: compra.compra_id, p_monto: valor,
-            p_metodo: f.querySelector('#pc-metodo').value,
-            p_fecha: f.querySelector('#pc-fecha').value || today(),
-            p_observacion: f.querySelector('#pc-obs').value.trim() || null,
-          }));
-          m.close(); toast('Pago al proveedor registrado'); await cargar();
-        } catch (ex) { showError(err, errMsg(ex)); }
-      });
-    });
+  function abrirPago(c) {
+    const saldo=Number(c.saldo_pendiente),m=modal({title:'Registrar pago al proveedor',html:'<form id="f-pago-canal" novalidate><p class="ayuda">Proveedor: <strong>'+esc(c.proveedor)+'</strong><br>Saldo pendiente: <strong>'+money(saldo)+'</strong></p><div class="rejilla"><div class="campo"><label>Fecha</label><input id="pc-fecha" type="date" value="'+today()+'"></div><div class="campo"><label>Valor del pago</label><input id="pc-monto" inputmode="numeric" required></div><div class="campo"><label>Método</label><select id="pc-metodo"><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option></select></div></div><div class="campo"><label>Observación</label><textarea id="pc-obs"></textarea></div><p class="error" id="pc-error" hidden></p><div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Guardar pago</button></div></form>'});
+    const f=m.el.querySelector('#f-pago-canal'),campo=f.querySelector('#pc-monto'),err=f.querySelector('#pc-error');bindMoney(campo);
+    f.addEventListener('submit',async e=>{e.preventDefault();const v=readMoney(campo);if(!(v>0))return showError(err,'Escribe el valor del pago.');if(v>saldo)return showError(err,'El pago supera el saldo pendiente.');await withBusy(f.querySelector('[type=submit]'),async()=>{try{await q(db.rpc('registrar_pago_compra_canal',{p_compra_id:c.compra_id,p_monto:v,p_metodo:f.querySelector('#pc-metodo').value,p_fecha:f.querySelector('#pc-fecha').value||today(),p_observacion:f.querySelector('#pc-obs').value.trim()||null}));m.close();toast('Pago registrado');await cargar();}catch(ex){showError(err,errMsg(ex));}});});
   }
-
-  function abrirMovimiento(canal, tipo) {
-    const esBaja = tipo === 'baja';
-    const m = modal({ title: esBaja ? 'Dar de baja kilos' : 'Registrar merma', html: `
-      <form id="f-mov-canal" novalidate>
-        <p class="ayuda">Proveedor: <strong>${esc(canal.proveedor)}</strong><br>Canal: <strong>${num(canal.numero_canal)}</strong><br>Disponible: <strong>${num(canal.kilos_disponibles)} kg</strong></p>
-        <div class="rejilla">
-          <div class="campo"><label for="mc-fecha">Fecha</label><input id="mc-fecha" type="date" value="${today()}" required></div>
-          <div class="campo"><label for="mc-kg">Kilos</label><input id="mc-kg" type="number" min="0.01" max="${Number(canal.kilos_disponibles)}" step="0.01" inputmode="decimal" required></div>
-        </div>
-        ${esBaja ? '<div class="campo"><label for="mc-motivo">Motivo de la baja</label><input id="mc-motivo" type="text" maxlength="160" placeholder="Ej. Peso muy bajo" required></div>' : ''}
-        <div class="campo"><label for="mc-obs">Observación (opcional)</label><textarea id="mc-obs" rows="2"></textarea></div>
-        <p class="error" id="mc-error" role="alert" hidden></p>
-        <div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">${esBaja ? 'Confirmar baja' : 'Guardar merma'}</button></div>
-      </form>` });
-    const f = m.el.querySelector('#f-mov-canal');
-    const err = f.querySelector('#mc-error');
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault(); err.hidden = true;
-      const kg = Number(f.querySelector('#mc-kg').value);
-      if (!(kg > 0) || kg > Number(canal.kilos_disponibles) + 0.001) return showError(err, 'Los kilos deben ser mayores que cero y no superar el disponible.');
-      const motivo = esBaja ? f.querySelector('#mc-motivo').value.trim() : null;
-      if (esBaja && !motivo) return showError(err, 'Escribe el motivo de la baja.');
-      await withBusy(f.querySelector('[type=submit]'), async () => {
-        try {
-          await q(db.rpc('registrar_movimiento_canal', {
-            p_canal_id: canal.canal_id, p_tipo: tipo, p_kilos: kg,
-            p_fecha: f.querySelector('#mc-fecha').value,
-            p_motivo: motivo, p_observacion: f.querySelector('#mc-obs').value.trim() || null,
-          }));
-          m.close(); toast(esBaja ? 'Baja registrada' : 'Merma registrada'); await cargar();
-        } catch (ex) { showError(err, errMsg(ex)); }
-      });
-    });
+  function abrirMovimiento(c,tipo) {
+    const baja=tipo==='baja',m=modal({title:baja?'Dar de baja kilos':'Registrar merma',html:'<form id="f-mov-canal" novalidate><p class="ayuda">Proveedor: <strong>'+esc(c.proveedor)+'</strong><br>Canal: <strong>'+num(c.numero_canal)+'</strong><br>Disponible: <strong>'+num(c.kilos_disponibles)+' kg</strong></p><div class="rejilla"><div class="campo"><label>Fecha</label><input id="mc-fecha" type="date" value="'+today()+'"></div><div class="campo"><label>Kilos</label><input id="mc-kg" type="number" min="0.01" max="'+Number(c.kilos_disponibles)+'" step="0.01" required></div></div>'+(baja?'<div class="campo"><label>Motivo de la baja</label><input id="mc-motivo" maxlength="160" required></div>':'')+'<div class="campo"><label>Observación</label><textarea id="mc-obs"></textarea></div><p class="error" id="mc-error" hidden></p><div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">'+(baja?'Confirmar baja':'Guardar merma')+'</button></div></form>'});
+    const f=m.el.querySelector('#f-mov-canal'),err=f.querySelector('#mc-error');
+    f.addEventListener('submit',async e=>{e.preventDefault();const kg=Number(f.querySelector('#mc-kg').value),motivo=baja?f.querySelector('#mc-motivo').value.trim():null;if(!(kg>0)||kg>Number(c.kilos_disponibles)+0.001)return showError(err,'Los kilos no pueden superar el disponible.');if(baja&&!motivo)return showError(err,'Escribe el motivo de la baja.');await withBusy(f.querySelector('[type=submit]'),async()=>{try{await q(db.rpc('registrar_movimiento_canal',{p_canal_id:c.canal_id,p_tipo:tipo,p_kilos:kg,p_fecha:f.querySelector('#mc-fecha').value,p_motivo:motivo,p_observacion:f.querySelector('#mc-obs').value.trim()||null}));m.close();toast(baja?'Baja registrada':'Merma registrada');await cargar();}catch(ex){showError(err,errMsg(ex));}});});
   }
-
   cargar();
 }
