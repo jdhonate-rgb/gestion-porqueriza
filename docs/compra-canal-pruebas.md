@@ -1,65 +1,78 @@
-# Compra y venta en canal — guía de validación
+# Compra y venta en canal — guía de validación y entrega
 
-## Estado de preparación
+## Estado actual
 
-- Rama: \`feat/redisen-compra-venta-canal\`
-- La rama no está fusionada con \`main\`.
-- La migración SQL está preparada en \`docs/compra-canal-migracion-propuesta.sql\`, pero **no se ha ejecutado**.
-- No se han modificado registros ni estructuras de Supabase.
-- El módulo de Ventas conserva su conexión existente mediante \`venta_items.canal_id\`.
+- PR: #10 — Rediseño del módulo Compra y venta en canal.
+- Rama: `feat/redisen-compra-venta-canal`.
+- Destino: `main`.
+- La rama está 7 commits por delante de `main` y 0 por detrás (última comparación previa a esta actualización; volver a comprobar antes de fusionar).
+- La migración está preparada en `docs/compra-canal-migracion-propuesta.sql`, pero **no se ha ejecutado en Supabase**.
+- Por instrucción del propietario, no se generó un respaldo adicional en esta etapa. Esto no debe confundirse con un respaldo disponible.
+- No se han modificado registros ni estructuras de producción durante esta revisión.
+- Los datos históricos observados antes de esta actualización: 10 compras, 10 canales, 10 pagos, 0 movimientos de merma/baja y 0 ventas vinculadas a esos canales.
+- La función original de 8 parámetros continúa intacta y conserva sus valores DEFAULT en los parámetros 5 a 8.
 
-## Archivos modificados
+## Cambios incluidos en la rama
 
-- \`js/modules/compra-canal.js\`: nuevo panel de control, filtros por periodo/proveedor/estado, cuatro indicadores principales, tres resúmenes, tabla de compras, detalle, pestañas de movimientos/pagos/existencias y formularios.
-- \`css/m-a.css\`: estilos del panel, tarjetas, filtros, pestañas, tabla, barras y adaptación móvil.
-- \`docs/compra-canal-migracion-propuesta.sql\`: migración revisada y reversible para clasificar el tipo de producto.
-- \`docs/compra-canal-pruebas.md\`: esta guía.
+- `js/modules/compra-canal.js`: panel, filtros, indicadores, resumen de inventario, compras, detalle, pagos, movimientos, existencias y formularios.
+- `css/m-a.css`: estilos del panel y adaptación responsive.
+- `docs/compra-canal-migracion-propuesta.sql`: migración de clasificación de producto y sobrecarga RPC de 9 parámetros.
+- `docs/compra-canal-pruebas.md`: esta guía.
 
-## Dependencia antes de usar el formulario nuevo
+## Revisión de compatibilidad y seguridad
 
-El formulario invoca la sobrecarga de nueve parámetros de \`registrar_compra_canal\` e incluye \`p_tipo_producto\`. Para que pueda guardar compras nuevas, primero debe aplicarse la migración aprobada de \`docs/compra-canal-migracion-propuesta.sql\`.
+- La nueva RPC requiere los 9 parámetros y no define DEFAULT; la función original conserva su firma de 8 parámetros. La llamada interna proporciona los 8 argumentos explícitamente.
+- La migración comprueba la existencia de la tabla y de la firma original antes de continuar.
+- La creación de la restricción se hace mediante comprobación en catálogo, porque PostgreSQL no admite `ADD CONSTRAINT IF NOT EXISTS`.
+- La nueva función usa `SECURITY DEFINER` para actualizar `tipo_producto`, dado que la tabla tiene RLS y no tiene política UPDATE. Valida `public.es_usuario_activo()`, valida el tipo contra una lista permitida, fija un `search_path` controlado y limita EXECUTE a `authenticated`.
+- La función original sigue siendo SECURITY INVOKER y no se reemplaza.
+- La vista comercial existente sigue siendo la fuente de disponibilidad consumida por Ventas.
+- La migración agrega la columna como nullable: los registros existentes quedan sin clasificar y no se inventa una clasificación histórica.
 
-Mientras no se aplique, el panel intenta seguir mostrando los registros existentes sin la clasificación. El formulario no debe considerarse operativo hasta aplicar y verificar esa migración.
+## Dependencia de despliegue
 
-## Pruebas manuales antes de autorizar la fusión
+El formulario nuevo invoca la RPC de 9 parámetros y envía `p_tipo_producto`. Por tanto, **no se debe fusionar/desplegar el frontend antes de aplicar y verificar la migración**. Si se fusiona primero, el registro de compras nuevas fallará hasta que exista la sobrecarga y la columna; el formulario muestra un mensaje de migración pendiente, pero eso no equivale a funcionalidad completa.
 
-Usar una compra de prueba pequeña y un cliente de prueba, evitando datos comerciales reales hasta validar el flujo.
+Orden recomendado:
+1. Revisar la migración final.
+2. Aplicarla en Supabase en una ventana controlada.
+3. Verificar la columna, la restricción, la firma y los permisos.
+4. Ejecutar pruebas funcionales con datos de prueba autorizados.
+5. Comprobar que las compras, pagos, inventario y ventas existentes siguen iguales.
+6. Repetir comparación de rama, CI y revisión visual.
+7. Fusionar el PR solo cuando los puntos anteriores estén aprobados.
 
-1. **Registrar compra**
-   - Registrar compra de canal entera, media canal y cortes.
-   - Verificar total, abono y saldo.
-   - Confirmar que cada peso genera su canal de inventario.
-2. **Verla en Ventas**
-   - Abrir Ventas.
-   - Confirmar que la canal nueva aparece como origen disponible con kilos y costo/kg.
-3. **Vender parte**
-   - Registrar venta por una parte de los kilos.
-   - Volver al módulo y comprobar el descuento exacto.
-   - Comprobar estado Parcial.
-4. **Vender todo**
-   - Vender el saldo restante.
-   - Comprobar disponible igual a cero y estado Agotado.
-   - Confirmar que ya no se ofrece como origen en Ventas.
-5. **Editar una venta**
-   - Reducir kilos de una venta existente y comprobar que el inventario se restituye.
-   - Aumentar kilos dentro del disponible y confirmar que valida existencias.
-6. **Registrar merma**
-   - Registrar una merma inferior al disponible.
-   - Comprobar descuento y actualización del porcentaje de merma.
-7. **Dar de baja**
-   - Registrar una baja con motivo.
-   - Comprobar descuento, historial y costo de pérdidas.
-8. **Registrar pago**
-   - Registrar un abono menor al saldo.
-   - Comprobar que baja el saldo y se actualiza el resumen de pagos.
-9. **Filtros y alertas**
-   - Probar hoy, semana, mes y rango.
-   - Probar proveedor, Disponible, Parcial, Agotado y Con deuda.
-   - Ajustar el umbral de merma y comprobar la alerta.
+## Pruebas funcionales pendientes
 
-## Precauciones
+Estas pruebas **no se declaran ejecutadas**. Deben realizarse después de aplicar la migración, preferiblemente en entorno de prueba o con registros de prueba acordados:
 
-- No borrar compras, canales, ventas, pagos ni movimientos históricos.
-- No usar operaciones de eliminación para simular anulaciones.
-- Si una prueba revela diferencias de kilos o dinero, detener las pruebas y revisar antes de continuar.
-- La fusión y publicación requieren autorización expresa del propietario.
+1. Registrar compra de canal entera, media canal y cortes.
+2. Verificar cálculo de peso, costo, gastos, abono y saldo.
+3. Confirmar que cada peso crea un canal de inventario.
+4. Verificar que Ventas ofrece los kilos disponibles desde `v_canal_comercial_disponible`.
+5. Vender parcialmente y comprobar el descuento exacto.
+6. Agotar un canal y comprobar que deja de ofrecerse en Ventas.
+7. Editar una venta existente y verificar restitución/consumo correcto de kilos.
+8. Registrar merma y baja, verificando disponible, motivo e historial.
+9. Registrar abonos y comprobar saldo pendiente.
+10. Probar filtros, detalle y visualización en escritorio y móvil.
+
+## Criterios para autorizar fusión
+
+- [ ] Migración aplicada y verificada en Supabase.
+- [ ] RPC de 9 parámetros ejecutable por usuario autenticado activo y denegada a anon.
+- [ ] RPC original de 8 parámetros sin cambios.
+- [ ] Compra nueva registrada correctamente y visible en el inventario.
+- [ ] Ventas sigue descontando y restituyendo inventario correctamente.
+- [ ] Pagos, mermas y bajas verificados.
+- [ ] Conteos y datos históricos coinciden antes y después.
+- [ ] CI del SHA final en verde.
+- [ ] Revisión visual escritorio/móvil completada.
+- [ ] PR revisado y autorizado para fusionar.
+
+## Límites de esta entrega
+
+- No borrar ni reescribir compras, canales, ventas, pagos o movimientos históricos.
+- No tocar otros módulos ni repositorios.
+- No ejecutar la migración ni fusionar sin autorización específica para esa acción.
+- No presentar pruebas manuales como realizadas si no se ejecutaron.
