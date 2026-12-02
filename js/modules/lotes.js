@@ -23,8 +23,7 @@ export async function render({ root }) {
       '<dl><div><dt>Han entrado</dt><dd>' + num(l.ingresados) + '</dd></div>' +
       '<div><dt>Bajas</dt><dd>' + num(l.bajas) + '</dd></div><div><dt>Sacrificados</dt><dd>' + num(l.sacrificados) + '</dd></div>' +
       '<div><dt>Invertido</dt><dd>' + money(costoDe(l.lote_id)) + '</dd></div></dl>' +
-      '<button type="button" class="btn btn-suave btn-detalle-lote" data-ver-detalle="' + l.lote_id + '">Ver detalle completo</button>' +
-      (Number(l.lote_id) === 7 && l.tipo === 'cerdas' ? '<div id="repro-lote7"></div>' : '') +
+      '<button type="button" class="btn btn-suave btn-detalle-lote" data-ver-detalle="' + l.lote_id + '">Abrir lote</button>' +
       '</article>'
     ).join('') + '</div>';
   if (!root.dataset.detalleLoteBound) {
@@ -33,18 +32,13 @@ export async function render({ root }) {
       const boton = e.target.closest('[data-ver-detalle]');
       if (!boton) return;
       const lote = stock.find((x) => Number(x.lote_id) === Number(boton.dataset.verDetalle));
-      if (lote) abrirDetalleLote(lote);
+      if (lote) abrirDetalleLote(lote, Number(lote.lote_id) === 7 && lote.tipo === 'cerdas');
     });
-  }
-  if (loteCerdas) {
-    const panel = root.querySelector('#repro-lote7');
-    try { await renderCerdasLote7({ root: panel }); }
-    catch (e) { panel.innerHTML = '<p class="repro7-vacio">No se pudo cargar el manejo reproductivo: ' + esc(errMsg(e)) + '</p>'; }
   }
 }
 
 /* Detalle de lote: lectura de registros existentes, sin alterar contabilidad. */
-async function abrirDetalleLote(lote) {
+async function abrirDetalleLote(lote, esLoteCerdas = false) {
   const m = modal({ title: 'Detalle · ' + lote.nombre, wide: true, html: '<p class="cargando">Cargando detalle del lote…</p>' });
   m.el.closest('.modal')?.classList.add('modal-lote-detalle');
   try {
@@ -105,6 +99,7 @@ async function abrirDetalleLote(lote) {
         (s.observacion ? ' · ' + s.observacion : ''), venta ? ingreso : null);
     }).join('');
     m.setBody(
+      (esLoteCerdas ? '<section class="detalle-lote-reproduccion"><div class="detalle-lote-repro-cab"><div><h3>Manejo reproductivo</h3><p>Control de kits de semen, inseminaciones y seguimiento de las seis cerdas.</p></div></div><div id="repro-lote7-detalle"></div></section>' : '') +
       '<div class="detalle-lote-resumen">' +
       '<div><span>Animales actuales</span><strong>' + num(lote.en_lote) + '</strong></div>' +
       '<div><span>Compra de animales</span><strong>' + money(costoCerdos) + '</strong></div>' +
@@ -123,6 +118,11 @@ async function abrirDetalleLote(lote) {
       '<div><span>Ingresos por ventas asociadas</span><strong>' + money(totalIngresos) + '</strong></div>' +
       '<small>Los abonos se muestran aparte y no se suman de nuevo a la inversión. Los sacrificios sin venta asociada no generan ingresos.</small></section>'
     );
+    if (esLoteCerdas) {
+      const panel = m.el.querySelector('#repro-lote7-detalle');
+      try { await renderCerdasLote7({ root: panel }); }
+      catch (e) { panel.innerHTML = '<p class="repro7-vacio">No se pudo cargar el manejo reproductivo: ' + esc(errMsg(e)) + '</p>'; }
+    }
   } catch (e) {
     m.setBody('<div class="vacio"><h3>No se pudo cargar el detalle</h3><p>' + esc(errMsg(e)) +
       '</p><button type="button" class="btn btn-suave" data-cerrar>Cerrar</button></div>');
