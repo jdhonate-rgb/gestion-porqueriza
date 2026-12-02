@@ -14,32 +14,19 @@ export async function render({ root }) {
     return c ? Number(c.costo_cerdos) + Number(c.costo_alimento) + Number(c.costo_gastos) : 0;
   };
 
-  root.innerHTML = `
-    <header class="page-head"><div>
-      <h1 tabindex="-1">Lotes</h1>
-      <p class="sub">Los cerdos de cada lote y lo invertido hasta hoy en cerdos, alimento y gastos.</p>
-    </div></header>
-    <div class="lotes">
-      ${stock.map((l) => `
-        <article class="lote${l.tipo === 'cerdas' ? ' cerdas' : ''}">
-          <h2>${esc(l.nombre)}</h2>
-          <p class="tipo">${l.tipo === 'cerdas' ? 'Cerdas de cría' : 'Ceba'}</p>
-          <p class="cant"><strong>${num(l.en_lote)}</strong><span>${Number(l.en_lote) === 1 ? 'cerdo en el lote' : 'cerdos en el lote'}</span></p>
-          <dl>
-            <div><dt>Han entrado</dt><dd>${num(l.ingresados)}</dd></div>
-            <div><dt>Bajas</dt><dd>${num(l.bajas)}</dd></div>
-            <div><dt>Sacrificados</dt><dd>${num(l.sacrificados)}</dd></div>
-            <div><dt>Invertido</dt><dd>${money(costoDe(l.lote_id))}</dd></div>
-          </dl>
-          <button type="button" class="btn btn-suave btn-detalle-lote" data-ver-detalle="${l.lote_id}">Ver detalle completo</button>
-          ${Number(l.lote_id) === 7 && l.tipo === 'cerdas' ? '<div id="repro-lote7"></div>' : ''}}
-                          </section>`).join('') : '<p class="repro-vacio">Sin ciclos registrados.</p>'}
-                      </article>`;
-                  }).join('')}
-                </div>` : '<p class="repro-vacio">No hay fichas reproductivas disponibles.</p>'}
-            </details>` : ''}
-        </article>`).join('')}
-    </div>`;
+  root.innerHTML =
+    '<header class="page-head"><div><h1 tabindex="-1">Lotes</h1><p class="sub">Los cerdos de cada lote y lo invertido hasta hoy en cerdos, alimento y gastos.</p></div></header>' +
+    '<div class="lotes">' + stock.map((l) =>
+      '<article class="lote' + (l.tipo === 'cerdas' ? ' cerdas' : '') + '">' +
+      '<h2>' + esc(l.nombre) + '</h2><p class="tipo">' + (l.tipo === 'cerdas' ? 'Cerdas de cría' : 'Ceba') + '</p>' +
+      '<p class="cant"><strong>' + num(l.en_lote) + '</strong><span>' + (Number(l.en_lote) === 1 ? 'cerdo en el lote' : 'cerdos en el lote') + '</span></p>' +
+      '<dl><div><dt>Han entrado</dt><dd>' + num(l.ingresados) + '</dd></div>' +
+      '<div><dt>Bajas</dt><dd>' + num(l.bajas) + '</dd></div><div><dt>Sacrificados</dt><dd>' + num(l.sacrificados) + '</dd></div>' +
+      '<div><dt>Invertido</dt><dd>' + money(costoDe(l.lote_id)) + '</dd></div></dl>' +
+      '<button type="button" class="btn btn-suave btn-detalle-lote" data-ver-detalle="' + l.lote_id + '">Ver detalle completo</button>' +
+      (Number(l.lote_id) === 7 && l.tipo === 'cerdas' ? '<div id="repro-lote7"></div>' : '') +
+      '</article>'
+    ).join('') + '</div>';
   if (loteCerdas) {
     const panel = root.querySelector('#repro-lote7');
     try { await renderCerdasLote7({ root: panel }); }
