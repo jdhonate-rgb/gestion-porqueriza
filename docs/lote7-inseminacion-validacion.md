@@ -1,5 +1,12 @@
 # Validación del módulo reproductivo – Lote 7
 
+## Estado de migración
+
+- [x] Migración SQL aplicada en Supabase de producción el 2026-12-02.
+- [x] Verificadas las tablas, la vista, RLS y permisos de la función RPC.
+- [x] Confirmado que permanecen las seis cerdas y los tres ciclos históricos; kits e inseminaciones nuevos siguen vacíos.
+- [ ] Pendientes pruebas funcionales reales con un kit de recepción autorizado; no se han consumido dosis ni creado registros de prueba.
+
 ## Revisión estática antes de aplicar la migración
 
 - [ ] Confirmar que solo se modifican archivos del módulo Lote 7 y estilos relacionados.
