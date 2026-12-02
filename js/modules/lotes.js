@@ -8,7 +8,6 @@ export async function render({ root }) {
     q(db.from('v_costos_lote').select('*').order('lote_id')),
   ]);
 
-  const loteCerdas = stock.find((l) => Number(l.lote_id) === 7 && l.tipo === 'cerdas');
   const costoDe = (id) => {
     const c = costos.find((x) => x.lote_id === id);
     return c ? Number(c.costo_cerdos) + Number(c.costo_alimento) + Number(c.costo_gastos) : 0;
