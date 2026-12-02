@@ -61,9 +61,13 @@ export async function render({ root }) {
         (cy.fecha_destete ? '<div><dt>Destete</dt><dd>' + fdate(cy.fecha_destete) + ' · ' + num(cy.lechones_destetados) + ' lechones</dd></div>' : '') +
         '</dl>' + aplicacionesHtml + (cy.observaciones ? '<p class="repro7-nota">' + esc(cy.observaciones) + '</p>' : '') + '</section>';
     }).join('') : '<p class="repro7-vacio">Sin ciclos registrados. La primera inseminación iniciará el ciclo 1.</p>';
+    const ultimo = historial[0];
+    const enSeguimiento = ultimo && ultimo.resultado_gestacion === 'gestante' && !ultimo.fecha_destete;
+    const accionInseminar = enSeguimiento
+      ? '<button type="button" class="btn btn-suave" disabled>' + (ultimo.fecha_parto ? 'Registrar destete para continuar' : 'Gestación en seguimiento') + '</button>'
+      : '<button type="button" class="btn btn-suave" data-inseminar="' + esc(cerda.id) + '">+ Registrar inseminación</button>';
     return '<article class="repro7-cerda"><header class="repro7-cerda-cab"><div><span class="repro7-etiqueta">Lote 7</span><h4>' +
-      esc(cerda.nombre) + '</h4></div><button type="button" class="btn btn-suave" data-inseminar="' + esc(cerda.id) + '">+ Registrar inseminación</button></header>' +
-      ciclosHtml + '</article>';
+      esc(cerda.nombre) + '</h4></div>' + accionInseminar + '</header>' + ciclosHtml + '</article>';
   }).join('');
 
   root.innerHTML = '<section class="repro7"><header class="repro7-cab"><div><h3>Manejo reproductivo</h3><p class="ayuda">Lote 7 · Kits completos de semen e historial por cerda.</p></div>' +
