@@ -1,33 +1,65 @@
--- PROPUESTA FINAL: Compra y venta en canal
+-- Migración: Compra y venta en canal
 -- Proyecto Supabase: cpowajkkhjyfiyqtutrk
--- Rama Git: feat/redisen-compra-venta-canal
--- ESTADO: NO EJECUTAR hasta que el usuario confirme que hizo el respaldo
--- y autorice expresamente ejecutar la migración.
+-- Rama: feat/redisen-compra-venta-canal
+-- PREPARADA, NO APLICADA en producción.
 --
--- Cambios:
--- 1. Agrega tipo_producto nullable (no altera compras históricas).
--- 2. Agrega una sobrecarga de 9 parámetros para registrar compras nuevas.
--- 3. La sobrecarga valida usuario activo y usa SECURITY DEFINER porque
---    compras_canal tiene RLS habilitado y no tiene política UPDATE.
--- 4. La función original de 8 parámetros se conserva intacta.
+-- Alcance:
+-- 1. Agrega tipo_producto nullable; los registros históricos quedan NULL.
+-- 2. Agrega una sobrecarga nueva de 9 parámetros; conserva la función original
+--    de 8 parámetros y su comportamiento.
+-- 3. La función nueva usa SECURITY DEFINER únicamente para actualizar el tipo
+--    de producto, ya que compras_canal no tiene política RLS de UPDATE.
+-- 4. El acceso queda limitado a authenticated y se valida usuario activo.
 --
--- IMPORTANTE:
--- La función original tiene DEFAULT en los parámetros 5 a 8.
--- La llamada interna suministra los 8 argumentos posicionales, por lo que
--- resuelve la firma exacta de 8 parámetros. La nueva firma tiene 9 parámetros
--- y el noveno es obligatorio; el RPC de 9 argumentos no resulta ambiguo.
+-- Seguridad:
+-- - La función valida public.es_usuario_activo() usando el JWT de la sesión.
+-- - El parámetro p_tipo_producto es obligatorio y se valida por lista permitida.
+-- - La función original realiza las validaciones de proveedor, precio, pesos,
+--   gastos y pago, y crea compra/canales/pago dentro de la misma transacción.
+-- - Se conserva search_path controlado y se califican los objetos public.
+--
+-- Ejecutar como una única transacción después de revisar esta migración.
+-- No requiere modificar ni borrar datos históricos.
 
 begin;
+
+-- Precondiciones: no continuar si falta la tabla o la función original exacta.
+do $preflight$
+begin
+  if to_regclass('public.compras_canal') is null then
+    raise exception 'No existe public.compras_canal; se cancela la migración';
+  end if;
+
+  if to_regprocedure(
+    'public.registrar_compra_canal(date,text,numeric,jsonb,numeric,text,numeric,public.metodo_pago)'
+  ) is null then
+    raise exception 'No existe la función original registrar_compra_canal de 8 parámetros; se cancela la migración';
+  end if;
+end
+$preflight$;
 
 alter table public.compras_canal
   add column if not exists tipo_producto text;
 
-alter table public.compras_canal
-  add constraint compras_canal_tipo_producto_check
-  check (
-    tipo_producto is null
-    or tipo_producto in ('canal_entera', 'media_canal', 'cortes')
-  );
+-- PostgreSQL no admite ADD CONSTRAINT IF NOT EXISTS.
+-- Este bloque hace segura la repetición de la migración.
+do $constraint$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.compras_canal'::regclass
+      and conname = 'compras_canal_tipo_producto_check'
+  ) then
+    alter table public.compras_canal
+      add constraint compras_canal_tipo_producto_check
+      check (
+        tipo_producto is null
+        or tipo_producto in ('canal_entera', 'media_canal', 'cortes')
+      );
+  end if;
+end
+$constraint$;
 
 create or replace function public.registrar_compra_canal(
   p_fecha date,
@@ -43,7 +75,7 @@ create or replace function public.registrar_compra_canal(
 returns uuid
 language plpgsql
 security definer
-set search_path = public, pg_temp
+set search_path = pg_catalog, public, pg_temp
 as $function$
 declare
   v_compra uuid;
@@ -53,13 +85,13 @@ begin
   end if;
 
   if p_tipo_producto is null
-     or btrim(p_tipo_producto) = ''
+     or pg_catalog.btrim(p_tipo_producto) = ''
      or p_tipo_producto not in ('canal_entera', 'media_canal', 'cortes') then
     raise exception 'Selecciona un tipo de producto válido';
   end if;
 
-  -- Reutiliza íntegramente la función existente de 8 parámetros.
-  -- Sus valores DEFAULT no generan ambigüedad: se pasan los 8 argumentos.
+  -- Llama a la firma original con sus 8 argumentos explícitos.
+  -- La función original conserva sus validaciones y operaciones transaccionales.
   v_compra := public.registrar_compra_canal(
     p_fecha,
     p_proveedor,
@@ -83,7 +115,7 @@ begin
 end
 $function$;
 
--- Elimina permisos heredados de PUBLIC y deniega explícitamente anon.
+-- La nueva sobrecarga no hereda permisos amplios de PUBLIC.
 revoke all on function public.registrar_compra_canal(
   date, text, numeric, jsonb, numeric, text, numeric, public.metodo_pago, text
 ) from public;
@@ -98,9 +130,9 @@ grant execute on function public.registrar_compra_canal(
 
 commit;
 
--- REVERSIÓN:
--- Esta reversión elimina únicamente la sobrecarga nueva, la restricción
--- y la columna agregadas por esta migración. No elimina compras ni canales.
+-- REVERSIÓN (solo si la nueva aplicación no se ha usado para crear compras):
+-- Ejecutar manualmente como transacción independiente.
+-- No elimina compras, canales ni pagos históricos.
 --
 -- begin;
 -- drop function if exists public.registrar_compra_canal(
