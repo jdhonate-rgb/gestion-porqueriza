@@ -229,8 +229,8 @@ body[data-rol="auxiliar"] .btn-texto.peligro, body[data-rol="auxiliar"] .btn-pel
 
 
 /* Presentación de lotes: tarjetas de acceso, sin módulos extensos incrustados */
-.lotes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); align-items: stretch; gap: 1rem; }
-.lote { display: flex; flex-direction: column; min-width: 0; min-height: 260px; }
+.lotes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); align-items: start; gap: 1rem; }
+.lote { display: flex; flex-direction: column; align-self: start; min-width: 0; min-height: 260px; height: fit-content; }
 .lote h2 { margin: 0; }
 .lote .tipo { margin: .15rem 0 0; }
 .lote .cant { margin: 1rem 0; }
