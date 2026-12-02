@@ -1,5 +1,5 @@
 -- Lote 7: kits completos de semen e historial de inseminación.
--- Esta migración es de preparación. No ejecutar en producción hasta autorizar la integración.
+-- Aplicada en Supabase de producción (proyecto cpowajkkhjyfiyqtutrk) el 2026-12-02, con autorización del usuario.
 
 CREATE TABLE IF NOT EXISTS public.kits_semen_lote7 (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
