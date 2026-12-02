@@ -44,7 +44,7 @@ La fecha probable de parto se presenta como estimación de 114 días desde la pr
 - Las seis filas existentes en cerdas_lote7 no se modifican.
 - Los ciclos reproductivos históricos permanecen en ciclos_reproductivos_lote7.
 - No se inventan raza, kit, lote de semen ni dosis utilizadas para los tres ciclos existentes.
-- Los ciclos históricos reciben el nuevo estado predeterminado pendiente, sin crear diagnósticos.
+- Los ciclos históricos conservan el resultado de gestación como desconocido (NULL); la interfaz los muestra como pendientes de diagnóstico, sin escribir ni inventar un resultado.
 - El registro reproductivo de parto no ejecuta registrar_nacimiento() ni altera compras, existencias o contabilidad. Si se necesita trasladar lechones a otro lote, se mantiene el proceso contable ya existente en Compra de cerdos.
 
 ## Seguridad y consistencia
