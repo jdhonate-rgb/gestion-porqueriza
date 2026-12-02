@@ -3,7 +3,7 @@ import { db, q, esc, errMsg, resetCache } from './lib.js';
 /* Los módulos operativos se descargan solo cuando el usuario los abre. */
 const CARGADORES = {
   inicio: () => import('./modules/inicio.js'),
-  lotes: () => import('./modules/lotes.js'),
+  lotes: () => import('./modules/lotes.js?v=20261202-detalle-lotes-2'),
   'compras-cerdos': () => import('./modules/compras-cerdos.js'),
   'compra-canal': () => import('./modules/compra-canal.js'),
   'ruta-cobro': () => import('./modules/ruta-cobro.js'),
