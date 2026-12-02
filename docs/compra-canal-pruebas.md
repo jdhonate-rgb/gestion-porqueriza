@@ -66,7 +66,7 @@ Estas pruebas **no se declaran ejecutadas**. Deben realizarse después de aplica
 - [ ] Ventas sigue descontando y restituyendo inventario correctamente.
 - [ ] Pagos, mermas y bajas verificados.
 - [ ] Conteos y datos históricos coinciden antes y después.
-- [ ] CI del SHA final en verde (no se encontraron ejecuciones ni checks para el SHA consultado).
+- [ ] CI del SHA final en verde (el workflow de validación existe en el repositorio, pero GitHub no reporta ejecuciones ni checks para el SHA consultado).
 - [ ] Revisión visual escritorio/móvil completada.
 - [ ] PR revisado y autorizado para fusionar.
 
@@ -74,7 +74,7 @@ Estas pruebas **no se declaran ejecutadas**. Deben realizarse después de aplica
 
 - No borrar ni reescribir compras, canales, ventas, pagos o movimientos históricos.
 - No tocar otros módulos ni repositorios.
-- No ejecutar la migración ni fusionar sin autorización específica para esa acción.
+- La migración ya fue aplicada y verificada. La fusión se mantiene pendiente hasta completar las pruebas funcionales y la revisión final.
 - No presentar pruebas manuales como realizadas si no se ejecutaron.
 
 
