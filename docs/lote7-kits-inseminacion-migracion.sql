@@ -104,7 +104,7 @@ SELECT
   k.created_by,
   k.dosis_recibidas - COALESCE(SUM(i.dosis_utilizadas), 0)::integer AS dosis_disponibles,
   CASE
-    WHEN k.fecha_vencimiento < CURRENT_DATE THEN 'vencido'
+    WHEN k.fecha_vencimiento < public.hoy_co() THEN 'vencido'
     WHEN k.dosis_recibidas - COALESCE(SUM(i.dosis_utilizadas), 0)::integer <= 0 THEN 'agotado'
     ELSE 'disponible'
   END AS estado
