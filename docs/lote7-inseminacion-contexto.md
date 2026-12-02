@@ -39,6 +39,10 @@ La cantidad disponible se calcula como dosis recibidas menos las dosis registrad
 
 La fecha probable de parto se presenta como estimación de 114 días desde la primera inseminación del ciclo. No reemplaza la valoración veterinaria.
 
+## Estado de despliegue de base de datos
+
+La migración `lote7_kits_semen_inseminacion` fue aplicada en Supabase de producción el 2026-12-02. Verificación posterior: existen las dos tablas nuevas y la vista de disponibilidad; RLS está habilitado en ambas tablas; se conservan las seis cerdas y los tres ciclos históricos; no se crearon kits ni inseminaciones. La función RPC puede ejecutarse por `authenticated` y no por `anon`.
+
 ## Preservación de datos
 
 - Las seis filas existentes en cerdas_lote7 no se modifican.
