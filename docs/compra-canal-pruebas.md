@@ -5,7 +5,7 @@
 - PR: #10 — Rediseño del módulo Compra y venta en canal.
 - Rama: `feat/redisen-compra-venta-canal`.
 - Destino: `main`.
-- La rama se mantiene separada de `main`; repetir la comparación inmediatamente antes de fusionar y no usar un conteo anterior como criterio de fusión.
+- La rama se mantiene separada de `main`; el frontend aún no está publicado en GitHub Pages. Repetir la comparación inmediatamente antes de fusionar.
 - La migración `compra_canal_tipo_producto_rpc` fue aplicada en Supabase el 2026-12-02 y aparece en el historial de migraciones.
 - Por instrucción del propietario, no se generó un respaldo adicional en esta etapa. Esto no debe confundirse con un respaldo disponible.
 - Se modificó el esquema de producción únicamente para este alcance: columna `tipo_producto`, restricción CHECK, política RLS UPDATE y sobrecarga RPC de 9 parámetros. No se modificaron ni borraron registros históricos.
@@ -31,16 +31,16 @@
 
 ## Dependencia de despliegue
 
-El formulario nuevo invoca la RPC de 9 parámetros y envía `p_tipo_producto`. Por tanto, **no se debe fusionar/desplegar el frontend antes de aplicar y verificar la migración**. Si se fusiona primero, el registro de compras nuevas fallará hasta que exista la sobrecarga y la columna; el formulario muestra un mensaje de migración pendiente, pero eso no equivale a funcionalidad completa.
+La migración ya está aplicada y verificada en Supabase. El formulario nuevo invoca la RPC de 9 parámetros y envía `p_tipo_producto`. El código está preparado en la rama, pero GitHub Pages solo despliega desde `main`; por tanto, la prueba de interfaz con la versión nueva requiere publicarla mediante la fusión del PR o disponer de un entorno de vista previa separado. No se debe confundir la validación de sintaxis con una prueba funcional.
 
 Orden recomendado:
-1. Revisar la migración final.
-2. Aplicarla en Supabase en una ventana controlada.
-3. Verificar la columna, la restricción, la firma y los permisos.
-4. Ejecutar pruebas funcionales con datos de prueba autorizados.
+1. Migración aplicada y estructura de Supabase verificada.
+2. Completar validación de sintaxis JavaScript en CI.
+3. Publicar el frontend actualizado cuando se autorice la fusión.
+4. Ejecutar pruebas funcionales con registros de prueba autorizados o con una operación real controlada.
 5. Comprobar que las compras, pagos, inventario y ventas existentes siguen iguales.
-6. Repetir comparación de rama, CI y revisión visual.
-7. Fusionar el PR solo cuando los puntos anteriores estén aprobados.
+6. Completar revisión visual en escritorio y móvil.
+7. Confirmar CI y comparar nuevamente la rama antes de fusionar.
 
 ## Pruebas funcionales pendientes
 
@@ -76,3 +76,12 @@ Estas pruebas **no se declaran ejecutadas**. Deben realizarse después de aplica
 - No tocar otros módulos ni repositorios.
 - No ejecutar la migración ni fusionar sin autorización específica para esa acción.
 - No presentar pruebas manuales como realizadas si no se ejecutaron.
+
+
+## Ajustes previos a las pruebas — 2026-12-02
+
+- Se añadió validación explícita de fecha en el formulario de compra, porque el formulario usa `novalidate` y no debía depender de la validación HTML del navegador.
+- La consulta de `compras_canal.tipo_producto` ya no captura y oculta fallos. Si la clasificación no puede leerse, el panel informa el error en lugar de etiquetar compras nuevas como históricas sin clasificar.
+- Se verificó que `v_compras_canal_resumen` y `v_canal_comercial_disponible` tienen `security_invoker=true`.
+- No se crearon compras ni movimientos de prueba. No se tocaron datos históricos ni otros módulos.
+- La rama sigue sin fusionar. El despliegue de GitHub Pages se ejecuta únicamente con cambios en `main`; no existe en el flujo actual una vista previa automática del PR.
