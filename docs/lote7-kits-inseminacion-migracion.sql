@@ -63,10 +63,10 @@ GRANT SELECT ON public.inseminaciones_lote7 TO authenticated;
 ALTER TABLE public.ciclos_reproductivos_lote7
   ADD COLUMN IF NOT EXISTS fecha_diagnostico_gestacion date,
   ADD COLUMN IF NOT EXISTS resultado_gestacion text,
-  ADD COLUMN IF NOT EXISTS lechones_vivos integer NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS lechones_muertos integer NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS lechones_momificados integer NOT NULL DEFAULT 0,
-  ADD COLUMN IF NOT EXISTS lechones_destetados integer NOT NULL DEFAULT 0;
+  ADD COLUMN IF NOT EXISTS lechones_vivos integer,
+  ADD COLUMN IF NOT EXISTS lechones_muertos integer,
+  ADD COLUMN IF NOT EXISTS lechones_momificados integer,
+  ADD COLUMN IF NOT EXISTS lechones_destetados integer;
 
 ALTER TABLE public.ciclos_reproductivos_lote7
   ADD CONSTRAINT ciclos_lote7_resultado_gestacion_check
@@ -76,17 +76,17 @@ ALTER TABLE public.ciclos_reproductivos_lote7
   ADD CONSTRAINT ciclos_lote7_diagnostico_despues_inseminacion_check
     CHECK (fecha_diagnostico_gestacion IS NULL OR fecha_inseminacion IS NULL OR fecha_diagnostico_gestacion >= fecha_inseminacion),
   ADD CONSTRAINT ciclos_lote7_conteos_no_negativos_check
-    CHECK (lechones_vivos >= 0 AND lechones_muertos >= 0 AND lechones_momificados >= 0 AND lechones_destetados >= 0),
+    CHECK ((lechones_vivos IS NULL OR lechones_vivos >= 0) AND (lechones_muertos IS NULL OR lechones_muertos >= 0) AND (lechones_momificados IS NULL OR lechones_momificados >= 0) AND (lechones_destetados IS NULL OR lechones_destetados >= 0)),
   ADD CONSTRAINT ciclos_lote7_destetados_no_superan_vivos_check
-    CHECK (lechones_destetados <= lechones_vivos),
+    CHECK (lechones_vivos IS NULL OR lechones_destetados IS NULL OR lechones_destetados <= lechones_vivos),
   ADD CONSTRAINT ciclos_lote7_parto_requiere_gestacion_check
     CHECK (fecha_parto IS NULL OR resultado_gestacion = 'gestante'),
   ADD CONSTRAINT ciclos_lote7_parto_despues_diagnostico_check
     CHECK (fecha_parto IS NULL OR fecha_diagnostico_gestacion IS NULL OR fecha_parto >= fecha_diagnostico_gestacion),
   ADD CONSTRAINT ciclos_lote7_conteos_requieren_parto_check
-    CHECK (fecha_parto IS NOT NULL OR (lechones_vivos = 0 AND lechones_muertos = 0 AND lechones_momificados = 0 AND lechones_destetados = 0)),
+    CHECK (fecha_parto IS NULL OR (lechones_vivos IS NOT NULL AND lechones_muertos IS NOT NULL AND lechones_momificados IS NOT NULL)),
   ADD CONSTRAINT ciclos_lote7_destete_requiere_fecha_check
-    CHECK (fecha_destete IS NOT NULL OR lechones_destetados = 0);
+    CHECK (fecha_destete IS NULL OR lechones_destetados IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS idx_inseminaciones_lote7_ciclo_fecha
   ON public.inseminaciones_lote7 (ciclo_id, fecha, hora);
