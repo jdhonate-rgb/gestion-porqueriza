@@ -6,7 +6,7 @@
 - Rama: `feat/redisen-compra-venta-canal`.
 - Destino: `main`.
 - Última comparación tras actualizar la documentación: 9 commits por delante de `main` y 0 por detrás. Repetir la comparación inmediatamente antes de fusionar.
-- La migración está preparada en `docs/compra-canal-migracion-propuesta.sql`, pero **no se ha ejecutado en Supabase**.
+- La migración se prepara para aplicación controlada en Supabase; el estado de ejecución debe confirmarse en el historial de migraciones.
 - Por instrucción del propietario, no se generó un respaldo adicional en esta etapa. Esto no debe confundirse con un respaldo disponible.
 - No se han modificado registros ni estructuras de producción durante esta revisión.
 - Los datos históricos observados antes de esta actualización: 10 compras, 10 canales, 10 pagos, 0 movimientos de merma/baja y 0 ventas vinculadas a esos canales.
@@ -24,7 +24,7 @@
 - La nueva RPC requiere los 9 parámetros y no define DEFAULT; la función original conserva su firma de 8 parámetros. La llamada interna proporciona los 8 argumentos explícitamente.
 - La migración comprueba la existencia de la tabla y de la firma original antes de continuar.
 - La creación de la restricción se hace mediante comprobación en catálogo, porque PostgreSQL no admite `ADD CONSTRAINT IF NOT EXISTS`.
-- La nueva función usa `SECURITY DEFINER` para actualizar `tipo_producto`, dado que la tabla tiene RLS y no tiene política UPDATE. Valida `public.es_usuario_activo()`, valida el tipo contra una lista permitida, fija un `search_path` controlado y limita EXECUTE a `authenticated`.
+- La nueva función usa `SECURITY INVOKER`. La política UPDATE RLS específica exige usuario activo y el GUC transaccional `granja.registrando_compra_canal = '1'`; la nueva RPC activa ese GUC solo alrededor de la clasificación. Así no eleva privilegios ni evita RLS.
 - La función original sigue siendo SECURITY INVOKER y no se reemplaza.
 - La vista comercial existente sigue siendo la fuente de disponibilidad consumida por Ventas.
 - La migración agrega la columna como nullable: los registros existentes quedan sin clasificar y no se inventa una clasificación histórica.
@@ -60,7 +60,7 @@ Estas pruebas **no se declaran ejecutadas**. Deben realizarse después de aplica
 ## Criterios para autorizar fusión
 
 - [ ] Migración aplicada y verificada en Supabase.
-- [ ] RPC de 9 parámetros ejecutable por usuario autenticado activo y denegada a anon.
+- [ ] RPC de 9 parámetros ejecutable por usuario autenticado activo y denegada a anon.\n- [ ] Clasificación protegida por RLS; la RPC funciona como SECURITY INVOKER.
 - [ ] RPC original de 8 parámetros sin cambios.
 - [ ] Compra nueva registrada correctamente y visible en el inventario.
 - [ ] Ventas sigue descontando y restituyendo inventario correctamente.
