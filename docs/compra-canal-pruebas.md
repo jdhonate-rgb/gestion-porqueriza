@@ -5,7 +5,7 @@
 - PR: #10 — Rediseño del módulo Compra y venta en canal.
 - Rama: `feat/redisen-compra-venta-canal`.
 - Destino: `main`.
-- La rama está 7 commits por delante de `main` y 0 por detrás (última comparación previa a esta actualización; volver a comprobar antes de fusionar).
+- Última comparación tras actualizar la documentación: 9 commits por delante de `main` y 0 por detrás. Repetir la comparación inmediatamente antes de fusionar.
 - La migración está preparada en `docs/compra-canal-migracion-propuesta.sql`, pero **no se ha ejecutado en Supabase**.
 - Por instrucción del propietario, no se generó un respaldo adicional en esta etapa. Esto no debe confundirse con un respaldo disponible.
 - No se han modificado registros ni estructuras de producción durante esta revisión.
