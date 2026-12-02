@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS public.kits_semen_lote7 (
   proveedor text NOT NULL CHECK (length(btrim(proveedor)) > 0),
   fecha_compra_recepcion date NOT NULL,
   lote_producto text NOT NULL CHECK (length(btrim(lote_producto)) > 0),
-  fecha_vencimiento date NOT NULL,
+  fecha_vencimiento date NOT NULL CHECK (fecha_vencimiento >= fecha_compra_recepcion),
   dosis_recibidas integer NOT NULL CHECK (dosis_recibidas > 0),
   condiciones_conservacion text NOT NULL CHECK (length(btrim(condiciones_conservacion)) > 0 AND char_length(condiciones_conservacion) <= 1000),
   created_by uuid DEFAULT auth.uid() REFERENCES auth.users(id) ON DELETE SET NULL,
@@ -73,12 +73,18 @@ ALTER TABLE public.ciclos_reproductivos_lote7
     CHECK (resultado_gestacion IN ('pendiente', 'gestante', 'no_gestante', 'perdida')),
   ADD CONSTRAINT ciclos_lote7_diagnostico_requerido_check
     CHECK (resultado_gestacion = 'pendiente' OR fecha_diagnostico_gestacion IS NOT NULL),
+  ADD CONSTRAINT ciclos_lote7_diagnostico_despues_inseminacion_check
+    CHECK (fecha_diagnostico_gestacion IS NULL OR fecha_inseminacion IS NULL OR fecha_diagnostico_gestacion >= fecha_inseminacion),
   ADD CONSTRAINT ciclos_lote7_conteos_no_negativos_check
     CHECK (lechones_vivos >= 0 AND lechones_muertos >= 0 AND lechones_momificados >= 0 AND lechones_destetados >= 0),
   ADD CONSTRAINT ciclos_lote7_destetados_no_superan_vivos_check
     CHECK (lechones_destetados <= lechones_vivos),
   ADD CONSTRAINT ciclos_lote7_parto_requiere_gestacion_check
     CHECK (fecha_parto IS NULL OR resultado_gestacion = 'gestante'),
+  ADD CONSTRAINT ciclos_lote7_parto_despues_diagnostico_check
+    CHECK (fecha_parto IS NULL OR fecha_diagnostico_gestacion IS NULL OR fecha_parto >= fecha_diagnostico_gestacion),
+  ADD CONSTRAINT ciclos_lote7_conteos_requieren_parto_check
+    CHECK (fecha_parto IS NOT NULL OR (lechones_vivos = 0 AND lechones_muertos = 0 AND lechones_momificados = 0 AND lechones_destetados = 0)),
   ADD CONSTRAINT ciclos_lote7_destete_requiere_fecha_check
     CHECK (fecha_destete IS NOT NULL OR lechones_destetados = 0);
 
