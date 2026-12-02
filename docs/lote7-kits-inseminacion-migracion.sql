@@ -62,7 +62,7 @@ GRANT SELECT ON public.inseminaciones_lote7 TO authenticated;
 
 ALTER TABLE public.ciclos_reproductivos_lote7
   ADD COLUMN IF NOT EXISTS fecha_diagnostico_gestacion date,
-  ADD COLUMN IF NOT EXISTS resultado_gestacion text NOT NULL DEFAULT 'pendiente',
+  ADD COLUMN IF NOT EXISTS resultado_gestacion text,
   ADD COLUMN IF NOT EXISTS lechones_vivos integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS lechones_muertos integer NOT NULL DEFAULT 0,
   ADD COLUMN IF NOT EXISTS lechones_momificados integer NOT NULL DEFAULT 0,
@@ -70,9 +70,9 @@ ALTER TABLE public.ciclos_reproductivos_lote7
 
 ALTER TABLE public.ciclos_reproductivos_lote7
   ADD CONSTRAINT ciclos_lote7_resultado_gestacion_check
-    CHECK (resultado_gestacion IN ('pendiente', 'gestante', 'no_gestante', 'perdida')),
+    CHECK (resultado_gestacion IS NULL OR resultado_gestacion IN ('pendiente', 'gestante', 'no_gestante', 'perdida')),
   ADD CONSTRAINT ciclos_lote7_diagnostico_requerido_check
-    CHECK (resultado_gestacion = 'pendiente' OR fecha_diagnostico_gestacion IS NOT NULL),
+    CHECK (resultado_gestacion IS NULL OR resultado_gestacion = 'pendiente' OR fecha_diagnostico_gestacion IS NOT NULL),
   ADD CONSTRAINT ciclos_lote7_diagnostico_despues_inseminacion_check
     CHECK (fecha_diagnostico_gestacion IS NULL OR fecha_inseminacion IS NULL OR fecha_diagnostico_gestacion >= fecha_inseminacion),
   ADD CONSTRAINT ciclos_lote7_conteos_no_negativos_check
