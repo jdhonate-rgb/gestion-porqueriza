@@ -44,11 +44,9 @@ export async function render({ root }) {
       ]);
       if (id !== carga) return;
       compras = r[0] || []; canales = r[1] || []; pagos = r[2] || []; movimientos = r[3] || [];
-      try {
-        const tipos = await q(db.from('compras_canal').select('id,tipo_producto'));
-        const map = new Map(tipos.map(x => [x.id, x.tipo_producto]));
-        compras.forEach(c => { c.tipo_producto = map.get(c.compra_id) || null; });
-      } catch (_) { compras.forEach(c => { c.tipo_producto = null; }); }
+      const tipos = await q(db.from('compras_canal').select('id,tipo_producto'));
+      const map = new Map(tipos.map(x => [x.id, x.tipo_producto]));
+      compras.forEach(c => { c.tipo_producto = map.get(c.compra_id) ?? null; });
       pagos.forEach(p => { p.compra = compras.find(c => c.compra_id === p.compra_id); });
       movimientos.forEach(m => { m.canal = canales.find(c => c.canal_id === m.canal_id); });
       pintar();
@@ -153,7 +151,7 @@ export async function render({ root }) {
     agregar();['#cc-precio','#cc-gastos','#cc-pago'].forEach(s=>f.querySelector(s).addEventListener('input',total));f.querySelector('#cc-agregar').addEventListener('click',agregar);
     f.querySelector('#cc-condicion').addEventListener('change',()=>{if(f.querySelector('#cc-condicion').value==='contado'){const p=f.querySelector('#cc-pago');p.value='';}total();});
     f.addEventListener('submit',async e=>{e.preventDefault();err.hidden=true;const proveedor=f.querySelector('#cc-proveedor').value.trim(),tipo=f.querySelector('#cc-tipo').value,precio=readMoney(f.querySelector('#cc-precio')),gastos=readMoney(f.querySelector('#cc-gastos')),abono=readMoney(f.querySelector('#cc-pago')),lista=[...pesos.querySelectorAll('[data-peso]')].map(x=>Number(x.value)),importe=lista.reduce((a,x)=>a+x,0)*precio+gastos,cond=f.querySelector('#cc-condicion').value;
-      if(!proveedor)return showError(err,'Escribe el proveedor.');if(!TIPOS[tipo])return showError(err,'Selecciona un tipo de producto válido.');if(!(precio>0))return showError(err,'El precio por kg debe ser mayor que cero.');if(!lista.length||lista.some(x=>!(x>0)||!Number.isFinite(x)))return showError(err,'Revisa los kilos de cada canal.');if(abono<0||abono>importe)return showError(err,'El abono no puede superar el total.');if(cond==='contado'&&Math.abs(abono-importe)>0.01)return showError(err,'En una compra de contado registra el pago completo.');if(cond==='credito'&&abono>=importe)return showError(err,'En una compra a crédito debe quedar saldo pendiente.');
+      if(!f.querySelector('#cc-fecha').value)return showError(err,'Elige la fecha de compra.');if(!proveedor)return showError(err,'Escribe el proveedor.');if(!TIPOS[tipo])return showError(err,'Selecciona un tipo de producto válido.');if(!(precio>0))return showError(err,'El precio por kg debe ser mayor que cero.');if(!lista.length||lista.some(x=>!(x>0)||!Number.isFinite(x)))return showError(err,'Revisa los kilos de cada canal.');if(abono<0||abono>importe)return showError(err,'El abono no puede superar el total.');if(cond==='contado'&&Math.abs(abono-importe)>0.01)return showError(err,'En una compra de contado registra el pago completo.');if(cond==='credito'&&abono>=importe)return showError(err,'En una compra a crédito debe quedar saldo pendiente.');
       await withBusy(f.querySelector('[type=submit]'),async()=>{try{await q(db.rpc('registrar_compra_canal',{p_fecha:f.querySelector('#cc-fecha').value,p_proveedor:proveedor,p_precio_compra_kilo:precio,p_pesos:lista,p_gastos_adicionales:gastos,p_observacion:f.querySelector('#cc-obs').value.trim()||null,p_pago_inicial:abono,p_metodo:abono>0?f.querySelector('#cc-metodo').value:null,p_tipo_producto:tipo}));m.close();toast('Compra registrada y enviada al inventario comercial');await cargar();}catch(ex){const msg=errMsg(ex);showError(err,/function .*registrar_compra_canal.*not found|schema cache|tipo_producto/i.test(msg)?'La migración de tipo de producto aún no está aplicada. No se registró la compra.':msg);}});
     });
   }
