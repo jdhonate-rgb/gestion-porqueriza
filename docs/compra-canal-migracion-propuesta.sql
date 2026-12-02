@@ -40,16 +40,6 @@ begin
     raise exception 'No existe la función original registrar_compra_canal de 8 parámetros; se cancela la migración';
   end if;
 
-  if not exists (
-    select 1 from pg_policies
-    where schemaname = 'public'
-      and tablename = 'compras_canal'
-      and policyname = 'usuarios_activos_clasifican_compra_canal'
-  ) then
-    -- Se crea más adelante. Esta comprobación solo evita confundir una política
-    -- existente con la política específica que introduce esta migración.
-    null;
-  end if;
 end
 $preflight$;
 
@@ -92,7 +82,7 @@ begin
       to authenticated
       using (
         public.es_usuario_activo()
-        and current_setting('granja.registrando_compra_canal', true) = '1'
+        and pg_catalog.current_setting('granja.registrando_compra_canal', true) = '1'
       )
       with check (
         public.es_usuario_activo()
