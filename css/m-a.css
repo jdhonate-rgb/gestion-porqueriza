@@ -226,3 +226,27 @@ body[data-rol="auxiliar"] .btn-texto.peligro, body[data-rol="auxiliar"] .btn-pel
   .repro7-aplicaciones > div { grid-template-columns: minmax(0, 1fr); gap: .12rem; }
   .repro7-aplicaciones > div b { justify-self: start; }
 }
+
+
+/* Presentación de lotes: tarjetas de acceso, sin módulos extensos incrustados */
+.lotes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr)); align-items: stretch; gap: 1rem; }
+.lote { display: flex; flex-direction: column; min-width: 0; min-height: 260px; }
+.lote h2 { margin: 0; }
+.lote .tipo { margin: .15rem 0 0; }
+.lote .cant { margin: 1rem 0; }
+.lote dl { margin-top: auto; }
+.lote .btn-detalle-lote { margin-top: 1rem; }
+.modal-lote-detalle { width: min(1180px, 100%); }
+.modal-lote-detalle .modal-cuerpo { max-height: calc(100vh - 110px); overflow-y: auto; }
+.detalle-lote-reproduccion { margin: 0 0 1.4rem; padding: 1rem; border: 1px solid var(--linea); border-radius: 14px; background: var(--papel); }
+.detalle-lote-repro-cab { margin-bottom: .8rem; }
+.detalle-lote-repro-cab h3 { margin: 0; }
+.detalle-lote-repro-cab p { margin: .25rem 0 0; color: var(--suave); }
+.detalle-lote-reproduccion .repro7 { margin: 0; padding: 0; border: 0; }
+.detalle-lote-reproduccion .repro7-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.detalle-lote-reproduccion .repro7-cerdas { grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); }
+@media (max-width: 760px) {
+  .detalle-lote-reproduccion { padding: .7rem; }
+  .detalle-lote-reproduccion .repro7-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modal-lote-detalle .modal-cuerpo { max-height: calc(100vh - 90px); padding: .85rem; }
+}
