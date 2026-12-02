@@ -20,7 +20,7 @@ export async function render({ root }) {
   const disponibles = kits.filter((k) => k.estado === 'disponible').reduce((s, k) => s + Math.max(0, Number(k.dosis_disponibles)), 0);
   const kitsActivos = kits.filter((k) => k.estado === 'disponible' && Number(k.dosis_disponibles) > 0).length;
   const vencidos = kits.filter((k) => k.estado === 'vencido' && Number(k.dosis_disponibles) > 0).length;
-  const pendientes = ciclos.filter((c) => c.resultado_gestacion === 'pendiente' && !c.fecha_parto).length;
+  const pendientes = ciclos.filter((c) => ['pendiente', 'gestante'].includes(c.resultado_gestacion) && !c.fecha_destete).length;
   root.__reproLote7 = { cerdas, kits, ciclos, inseminaciones, kitPorId };
 
   const kitsHtml = kits.length ? '<div class="repro7-kits">' + kits.map((k) => {
@@ -43,7 +43,7 @@ export async function render({ root }) {
       const total = Number(cy.lechones_vivos || 0) + Number(cy.lechones_muertos || 0) + Number(cy.lechones_momificados || 0);
       const estimado = cy.resultado_gestacion === 'no_gestante' || cy.resultado_gestacion === 'perdida' ? 'No aplica' : (cy.fecha_inseminacion ? fdate(addDays(cy.fecha_inseminacion, 114)) : 'Se calcula al inseminar');
       let acciones = '';
-      if (cy.resultado_gestacion === 'pendiente' && !cy.fecha_parto) acciones += '<button type="button" class="btn-texto" data-diagnostico="' + esc(cy.id) + '">Registrar diagnóstico</button>';
+      if ((cy.resultado_gestacion === 'pendiente' || cy.resultado_gestacion === 'gestante') && !cy.fecha_parto) acciones += '<button type="button" class="btn-texto" data-diagnostico="' + esc(cy.id) + '">' + (cy.resultado_gestacion === 'gestante' ? 'Actualizar resultado' : 'Registrar diagnóstico') + '</button>';
       if (cy.resultado_gestacion === 'gestante' && !cy.fecha_parto) acciones += '<button type="button" class="btn-texto" data-parto="' + esc(cy.id) + '">Registrar parto</button>';
       if (cy.fecha_parto && !cy.fecha_destete) acciones += '<button type="button" class="btn-texto" data-destete="' + esc(cy.id) + '">Registrar destete</button>';
       const aplicacionesHtml = apps.length ? '<div class="repro7-aplicaciones"><strong>Aplicaciones registradas</strong>' + apps.map((a) => {
@@ -56,7 +56,7 @@ export async function render({ root }) {
         '</strong><span class="repro7-estado ' + (cy.resultado_gestacion === 'gestante' ? 'disponible' : (cy.resultado_gestacion === 'no_gestante' || cy.resultado_gestacion === 'perdida' ? 'agotado' : '')) + '">' + esc(estado) +
         '</span></div>' + acciones + '</div><dl class="repro7-datos"><div><dt>Primera inseminación</dt><dd>' + (fdate(cy.fecha_inseminacion) || 'Pendiente') +
         '</dd></div><div><dt>Parto estimado</dt><dd>' + estimado + '</dd></div>' +
-        (cy.fecha_diagnostico_gestacion ? '<div><dt>Diagnóstico</dt><dd>' + fdate(cy.fecha_diagnostico_gestacion) + '</dd></div>' : '') +
+        (cy.fecha_diagnostico_gestacion ? '<div><dt>Resultado</dt><dd>' + fdate(cy.fecha_diagnostico_gestacion) + '</dd></div>' : '') +
         (cy.fecha_parto ? '<div><dt>Parto real</dt><dd>' + fdate(cy.fecha_parto) + '</dd></div><div><dt>Nacidos</dt><dd>' + num(total) + ' · ' + num(cy.lechones_vivos) + ' vivos, ' + num(cy.lechones_muertos) + ' muertos, ' + num(cy.lechones_momificados) + ' momificados</dd></div>' : '') +
         (cy.fecha_destete ? '<div><dt>Destete</dt><dd>' + fdate(cy.fecha_destete) + ' · ' + num(cy.lechones_destetados) + ' lechones</dd></div>' : '') +
         '</dl>' + aplicacionesHtml + (cy.observaciones ? '<p class="repro7-nota">' + esc(cy.observaciones) + '</p>' : '') + '</section>';
@@ -74,7 +74,7 @@ export async function render({ root }) {
     '<button type="button" class="btn btn-primario" data-kit-nuevo>+ Cargar kit de semen</button></header>' +
     '<div class="repro7-kpis"><article><span>Dosis disponibles</span><strong>' + num(disponibles) + '</strong></article>' +
     '<article><span>Kits con existencias</span><strong>' + num(kitsActivos) + '</strong></article>' +
-    '<article><span>Ciclos pendientes</span><strong>' + num(pendientes) + '</strong></article>' +
+    '<article><span>Ciclos en seguimiento</span><strong>' + num(pendientes) + '</strong></article>' +
     '<article class="' + (vencidos ? 'alerta' : '') + '"><span>Kits vencidos con saldo</span><strong>' + num(vencidos) + '</strong></article></div>' +
     '<section class="repro7-seccion"><div class="repro7-seccion-cab"><div><h4>Kits de semen registrados</h4><p class="ayuda">Cada kit se carga completo. La disponibilidad se calcula descontando las dosis utilizadas.</p></div></div>' +
     kitsHtml + '</section><section class="repro7-seccion"><div class="repro7-seccion-cab"><div><h4>Registro reproductivo de las cerdas</h4>' +
@@ -168,9 +168,12 @@ function abrirInseminacion(cerdaId, root) {
 
 function abrirDiagnostico(id, root) {
   const c = root.__reproLote7.ciclos.find((x) => x.id === id); if (!c) return;
-  const m = modal({ title: 'Registrar diagnóstico de gestación', html:
-    '<form id="f-diagnostico" novalidate><div class="campo"><label for="d-fecha">Fecha del diagnóstico</label><input id="d-fecha" type="date" value="' + today() + '" required></div>' +
-    '<div class="campo"><label for="d-resultado">Resultado</label><select id="d-resultado" required><option value="">Selecciona el resultado</option><option value="gestante">Gestante</option><option value="no_gestante">No gestante</option><option value="perdida">Pérdida gestacional</option></select></div>' +
+  const opcionesResultado = c.resultado_gestacion === 'gestante'
+    ? '<option value="gestante" selected>Gestante</option><option value="perdida">Pérdida gestacional</option>'
+    : '<option value="">Selecciona el resultado</option><option value="gestante">Gestante</option><option value="no_gestante">No gestante</option><option value="perdida">Pérdida gestacional</option>';
+  const m = modal({ title: 'Registrar diagnóstico o resultado', html:
+    '<form id="f-diagnostico" novalidate><div class="campo"><label for="d-fecha">Fecha del diagnóstico o resultado</label><input id="d-fecha" type="date" value="' + today() + '" required></div>' +
+    '<div class="campo"><label for="d-resultado">Resultado</label><select id="d-resultado" required>' + opcionesResultado + '</select></div>' +
     '<p class="ayuda">Si el resultado es «No gestante» o «Pérdida gestacional», la próxima inseminación iniciará un nuevo ciclo.</p><p class="error" id="d-error" role="alert" hidden></p>' +
     '<div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Guardar diagnóstico</button></div></form>' });
   const f = m.el.querySelector('#f-diagnostico'), err = f.querySelector('#d-error');
