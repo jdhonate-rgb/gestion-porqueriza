@@ -24,11 +24,13 @@ Estas pruebas deben realizarse en entorno de pruebas o con un kit expresamente a
 7. Intentar registrar una inseminación con fecha anterior a la recepción del kit y confirmar que se rechaza.
 8. Registrar una segunda aplicación en un ciclo pendiente y comprobar que queda en el mismo ciclo.
 9. Registrar diagnóstico gestante y comprobar que se bloqueen nuevas inseminaciones en ese ciclo.
-10. Registrar resultado no gestante o pérdida y comprobar que la próxima inseminación cree el siguiente ciclo.
-11. Registrar parto y validar nacidos vivos, muertos y momificados.
-12. Registrar destete y comprobar que no acepte más destetados que nacidos vivos.
-13. Verificar que la fecha estimada se calcule a 114 días desde la primera inseminación.
-14. Verificar el uso en celular, tablet y escritorio.
+10. Intentar iniciar un ciclo después del parto y antes del destete; debe rechazarse.
+11. Registrar el destete y comprobar que entonces se permita iniciar el siguiente ciclo.
+12. Registrar resultado no gestante o pérdida y comprobar que la próxima inseminación cree el siguiente ciclo.
+13. Registrar parto y validar nacidos vivos, muertos y momificados.
+14. Registrar destete y comprobar que no acepte más destetados que nacidos vivos.
+15. Verificar que la fecha estimada se calcule a 114 días desde la primera inseminación.
+16. Verificar el uso en celular, tablet y escritorio.
 
 ## Pruebas que NO se deben ejecutar en producción
 
