@@ -5,11 +5,11 @@
 - PR: #10 — Rediseño del módulo Compra y venta en canal.
 - Rama: `feat/redisen-compra-venta-canal`.
 - Destino: `main`.
-- Última comparación tras actualizar la documentación: 9 commits por delante de `main` y 0 por detrás. Repetir la comparación inmediatamente antes de fusionar.
-- La migración se prepara para aplicación controlada en Supabase; el estado de ejecución debe confirmarse en el historial de migraciones.
+- Última comparación: 13 commits por delante de `main` y 0 por detrás. Repetir la comparación inmediatamente antes de fusionar.
+- La migración `compra_canal_tipo_producto_rpc` fue aplicada en Supabase el 2026-12-02 y aparece en el historial de migraciones.
 - Por instrucción del propietario, no se generó un respaldo adicional en esta etapa. Esto no debe confundirse con un respaldo disponible.
-- No se han modificado registros ni estructuras de producción durante esta revisión.
-- Los datos históricos observados antes de esta actualización: 10 compras, 10 canales, 10 pagos, 0 movimientos de merma/baja y 0 ventas vinculadas a esos canales.
+- Se modificó el esquema de producción únicamente para este alcance: columna `tipo_producto`, restricción CHECK, política RLS UPDATE y sobrecarga RPC de 9 parámetros. No se modificaron ni borraron registros históricos.
+- Verificación posterior a la migración: 10 compras, 10 canales y 10 pagos; las 10 compras históricas conservan `tipo_producto = NULL`. No se modificaron sus datos.
 - La función original de 8 parámetros continúa intacta y conserva sus valores DEFAULT en los parámetros 5 a 8.
 
 ## Cambios incluidos en la rama
@@ -59,14 +59,14 @@ Estas pruebas **no se declaran ejecutadas**. Deben realizarse después de aplica
 
 ## Criterios para autorizar fusión
 
-- [ ] Migración aplicada y verificada en Supabase.
-- [ ] RPC de 9 parámetros ejecutable por usuario autenticado activo y denegada a anon.\n- [ ] Clasificación protegida por RLS; la RPC funciona como SECURITY INVOKER.
-- [ ] RPC original de 8 parámetros sin cambios.
+- [x] Migración aplicada y verificada estructuralmente en Supabase.
+- [x] RPC de 9 parámetros con EXECUTE para authenticated y sin EXECUTE para anon.\n- [x] Clasificación protegida por RLS; la RPC funciona como SECURITY INVOKER.
+- [x] RPC original de 8 parámetros preservada.
 - [ ] Compra nueva registrada correctamente y visible en el inventario.
 - [ ] Ventas sigue descontando y restituyendo inventario correctamente.
 - [ ] Pagos, mermas y bajas verificados.
 - [ ] Conteos y datos históricos coinciden antes y después.
-- [ ] CI del SHA final en verde.
+- [ ] CI del SHA final en verde (no se encontraron ejecuciones ni checks para el SHA consultado).
 - [ ] Revisión visual escritorio/móvil completada.
 - [ ] PR revisado y autorizado para fusionar.
 
