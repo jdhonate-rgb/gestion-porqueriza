@@ -17,7 +17,7 @@ export async function render({ root }) {
   const kitPorId = new Map(kits.map((k) => [k.id, k]));
   const ciclosDe = (id) => ciclos.filter((c) => c.cerda_id === id);
   const aplicacionesDe = (id) => inseminaciones.filter((i) => i.ciclo_id === id).sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
-  const disponibles = kits.reduce((s, k) => s + Math.max(0, Number(k.dosis_disponibles)), 0);
+  const disponibles = kits.filter((k) => k.estado === 'disponible').reduce((s, k) => s + Math.max(0, Number(k.dosis_disponibles)), 0);
   const kitsActivos = kits.filter((k) => k.estado === 'disponible' && Number(k.dosis_disponibles) > 0).length;
   const vencidos = kits.filter((k) => k.estado === 'vencido' && Number(k.dosis_disponibles) > 0).length;
   const pendientes = ciclos.filter((c) => c.resultado_gestacion === 'pendiente' && !c.fecha_parto).length;
@@ -41,7 +41,7 @@ export async function render({ root }) {
       const apps = aplicacionesDe(cy.id);
       const estado = ESTADOS[cy.resultado_gestacion] || ESTADOS.pendiente;
       const total = Number(cy.lechones_vivos || 0) + Number(cy.lechones_muertos || 0) + Number(cy.lechones_momificados || 0);
-      const estimado = cy.fecha_inseminacion ? fdate(addDays(cy.fecha_inseminacion, 114)) : 'Se calcula al inseminar';
+      const estimado = cy.resultado_gestacion === 'no_gestante' || cy.resultado_gestacion === 'perdida' ? 'No aplica' : (cy.fecha_inseminacion ? fdate(addDays(cy.fecha_inseminacion, 114)) : 'Se calcula al inseminar');
       let acciones = '';
       if (cy.resultado_gestacion === 'pendiente' && !cy.fecha_parto) acciones += '<button type="button" class="btn-texto" data-diagnostico="' + esc(cy.id) + '">Registrar diagnóstico</button>';
       if (cy.resultado_gestacion === 'gestante' && !cy.fecha_parto) acciones += '<button type="button" class="btn-texto" data-parto="' + esc(cy.id) + '">Registrar parto</button>';
