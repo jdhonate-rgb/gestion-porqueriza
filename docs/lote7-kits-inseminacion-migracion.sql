@@ -25,7 +25,7 @@ CREATE POLICY "ver kits semen lote7"
 
 CREATE POLICY "registrar kits semen lote7"
   ON public.kits_semen_lote7 FOR INSERT TO authenticated
-  WITH CHECK (public.es_usuario_activo() AND (created_by IS NULL OR created_by = auth.uid()));
+  WITH CHECK (public.es_usuario_activo() AND created_by = auth.uid());
 
 GRANT SELECT, INSERT ON public.kits_semen_lote7 TO authenticated;
 
@@ -152,6 +152,10 @@ BEGIN
 
   IF p_observaciones IS NOT NULL AND char_length(p_observaciones) > 1000 THEN
     RAISE EXCEPTION 'Las observaciones no pueden superar 1000 caracteres.';
+  END IF;
+
+  IF p_fecha > public.hoy_co() THEN
+    RAISE EXCEPTION 'La fecha de inseminación no puede ser futura.';
   END IF;
 
   SELECT * INTO v_cerda
