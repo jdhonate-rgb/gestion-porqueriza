@@ -539,3 +539,58 @@ button, .btn, .btn-texto { overflow-wrap: anywhere; }
   .tabla.canal-tabla th { font-size: .82rem; }
   .tabla.canal-tabla td { font-size: .9rem; }
 }
+
+
+/* Las demás tablas de los módulos también se reorganizan en fichas
+   cuando el ancho de su contenedor no permite leerlas completas. */
+@container (max-width: 1050px) {
+  .tabla-wrap > .tabla:not(.canal-tabla) { min-width: 0 !important; width: 100%; }
+  .tabla-wrap > .tabla:not(.canal-tabla) thead { position: absolute; left: -9999px; }
+  .tabla-wrap > .tabla:not(.canal-tabla),
+  .tabla-wrap > .tabla:not(.canal-tabla) tbody,
+  .tabla-wrap > .tabla:not(.canal-tabla) tr,
+  .tabla-wrap > .tabla:not(.canal-tabla) td { display: block; }
+  .tabla-wrap > .tabla:not(.canal-tabla) tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .6rem 1rem;
+    padding: .9rem .25rem;
+    border-bottom: 1px solid var(--linea);
+  }
+  .tabla-wrap > .tabla:not(.canal-tabla) td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .tabla-wrap > .tabla:not(.canal-tabla) td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: .15rem;
+    color: var(--suave);
+    font-size: .78rem;
+    font-weight: 600;
+  }
+  .tabla-wrap > .tabla:not(.canal-tabla) td.acc {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem .65rem;
+    padding-top: .45rem;
+    border-top: 1px solid var(--linea);
+  }
+  .tabla-wrap > .tabla:not(.canal-tabla) td.acc::before { content: none; }
+  .tabla-wrap > .tabla:not(.canal-tabla) td.acc .btn,
+  .tabla-wrap > .tabla:not(.canal-tabla) td.acc .btn-texto {
+    flex: 1 1 140px;
+    min-height: 44px;
+  }
+  .tabla-wrap > .tabla:not(.canal-tabla) td:empty { display: none; }
+  .tabla-wrap > .tabla:not(.canal-tabla) .der { text-align: left; }
+}
+@container (max-width: 480px) {
+  .tabla-wrap > .tabla:not(.canal-tabla) tr { grid-template-columns: minmax(0, 1fr); }
+  .tabla-wrap > .tabla:not(.canal-tabla) td.acc { flex-direction: column; }
+  .tabla-wrap > .tabla:not(.canal-tabla) td.acc .btn,
+  .tabla-wrap > .tabla:not(.canal-tabla) td.acc .btn-texto { width: 100%; flex-basis: auto; }
+}
