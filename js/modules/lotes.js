@@ -27,6 +27,15 @@ export async function render({ root }) {
       (Number(l.lote_id) === 7 && l.tipo === 'cerdas' ? '<div id="repro-lote7"></div>' : '') +
       '</article>'
     ).join('') + '</div>';
+  if (!root.dataset.detalleLoteBound) {
+    root.dataset.detalleLoteBound = '1';
+    root.addEventListener('click', (e) => {
+      const boton = e.target.closest('[data-ver-detalle]');
+      if (!boton) return;
+      const lote = stock.find((x) => Number(x.lote_id) === Number(boton.dataset.verDetalle));
+      if (lote) abrirDetalleLote(lote);
+    });
+  }
   if (loteCerdas) {
     const panel = root.querySelector('#repro-lote7');
     try { await renderCerdasLote7({ root: panel }); }
