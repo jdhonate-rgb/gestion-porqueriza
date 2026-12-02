@@ -172,7 +172,7 @@ function abrirDiagnostico(id, root) {
     ? '<option value="gestante" selected>Gestante</option><option value="perdida">Pérdida gestacional</option>'
     : '<option value="">Selecciona el resultado</option><option value="gestante">Gestante</option><option value="no_gestante">No gestante</option><option value="perdida">Pérdida gestacional</option>';
   const m = modal({ title: 'Registrar diagnóstico o resultado', html:
-    '<form id="f-diagnostico" novalidate><div class="campo"><label for="d-fecha">Fecha del diagnóstico o resultado</label><input id="d-fecha" type="date" value="' + today() + '" required></div>' +
+    '<form id="f-diagnostico" novalidate><div class="campo"><label for="d-fecha">Fecha del diagnóstico o resultado</label><input id="d-fecha" type="date" value="' + (c.fecha_diagnostico_gestacion || today()) + '" required></div>' +
     '<div class="campo"><label for="d-resultado">Resultado</label><select id="d-resultado" required>' + opcionesResultado + '</select></div>' +
     '<p class="ayuda">Si el resultado es «No gestante» o «Pérdida gestacional», la próxima inseminación iniciará un nuevo ciclo.</p><p class="error" id="d-error" role="alert" hidden></p>' +
     '<div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Guardar diagnóstico</button></div></form>' });
