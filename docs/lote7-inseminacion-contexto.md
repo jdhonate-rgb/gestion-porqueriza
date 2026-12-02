@@ -32,7 +32,7 @@ La cantidad disponible se calcula como dosis recibidas menos las dosis registrad
 1. El usuario registra la recepción del kit completo.
 2. El usuario abre una de las seis cerdas y registra una inseminación con fecha, hora, kit/lote y número de dosis utilizadas.
 3. La función transaccional valida usuario activo, pertenencia de la cerda al Lote 7, fecha de recepción/vencimiento y saldo de dosis.
-4. Si la cerda tiene un ciclo pendiente, la aplicación se agrega a ese ciclo. Si el ciclo anterior se cerró por resultado no gestante, pérdida o parto, se crea automáticamente el siguiente número de ciclo.
+4. Si la cerda tiene un ciclo pendiente, la aplicación se agrega a ese ciclo. Si el ciclo anterior terminó como no gestante o pérdida, se crea automáticamente el siguiente número de ciclo. Si hubo parto, primero debe registrarse el destete; solo después se permite iniciar el siguiente ciclo.
 5. El usuario registra el diagnóstico de gestación.
 6. Si el resultado es gestante, registra el parto y cantidades de nacidos vivos, muertos y momificados.
 7. Después registra la fecha y cantidad de lechones destetados.
