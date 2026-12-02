@@ -197,8 +197,8 @@ BEGIN
   FOR UPDATE;
 
   IF NOT FOUND
-     OR v_ciclo.fecha_parto IS NOT NULL
-     OR v_ciclo.resultado_gestacion IN ('no_gestante', 'perdida') THEN
+     OR v_ciclo.resultado_gestacion IN ('no_gestante', 'perdida')
+     OR (v_ciclo.fecha_parto IS NOT NULL AND v_ciclo.fecha_destete IS NOT NULL) THEN
     SELECT COALESCE(MAX(numero_ciclo), 0) + 1
     INTO v_numero_ciclo
     FROM public.ciclos_reproductivos_lote7
@@ -211,8 +211,10 @@ BEGIN
       p_cerda_id, v_numero_ciclo, p_fecha, 'pendiente', auth.uid()
     )
     RETURNING * INTO v_ciclo;
+  ELSIF v_ciclo.fecha_parto IS NOT NULL AND v_ciclo.fecha_destete IS NULL THEN
+    RAISE EXCEPTION 'Registra primero el destete de esta camada antes de iniciar un nuevo ciclo.';
   ELSIF v_ciclo.resultado_gestacion = 'gestante' THEN
-    RAISE EXCEPTION 'Esta cerda ya tiene una gestación confirmada. Registra el resultado del parto antes de iniciar otro ciclo.';
+    RAISE EXCEPTION 'Esta cerda tiene una gestación en seguimiento. Registra el parto y el destete antes de iniciar otro ciclo.';
   ELSE
     UPDATE public.ciclos_reproductivos_lote7
     SET fecha_inseminacion = COALESCE(fecha_inseminacion, p_fecha)
