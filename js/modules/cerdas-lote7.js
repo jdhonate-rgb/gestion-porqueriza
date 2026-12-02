@@ -46,7 +46,9 @@ export async function render({ root }) {
       let acciones = '';
       if ((resultado === 'pendiente' || resultado === 'gestante') && !cy.fecha_parto) acciones += '<button type="button" class="btn-texto" data-diagnostico="' + esc(cy.id) + '">' + (resultado === 'gestante' ? 'Actualizar resultado' : 'Registrar diagnóstico') + '</button>';
       if (resultado === 'gestante' && !cy.fecha_parto) acciones += '<button type="button" class="btn-texto" data-parto="' + esc(cy.id) + '">Registrar parto</button>';
+      if (cy.fecha_parto) acciones += '<button type="button" class="btn-texto" data-parto="' + esc(cy.id) + '">Editar parto</button>';
       if (cy.fecha_parto && !cy.fecha_destete) acciones += '<button type="button" class="btn-texto" data-destete="' + esc(cy.id) + '">Registrar destete</button>';
+      if (cy.fecha_destete) acciones += '<button type="button" class="btn-texto" data-destete="' + esc(cy.id) + '">Editar destete</button>';
       const aplicacionesHtml = apps.length ? '<div class="repro7-aplicaciones"><strong>Aplicaciones registradas</strong>' + apps.map((a) => {
         const k = kitPorId.get(a.kit_id);
         return '<div><span>' + fdate(a.fecha) + ' · ' + String(a.hora).slice(0, 5) + '</span><span>' +
@@ -195,12 +197,12 @@ function abrirDiagnostico(id, root) {
 function abrirParto(id, root) {
   const c = root.__reproLote7.ciclos.find((x) => x.id === id); if (!c) return;
   const m = modal({ title: 'Registrar parto', html:
-    '<form id="f-parto-repro" novalidate><div class="campo"><label for="p-fecha">Fecha real del parto</label><input id="p-fecha" type="date" value="' + today() + '" required></div>' +
-    '<div class="rejilla"><div class="campo"><label for="p-vivos">Nacidos vivos</label><input id="p-vivos" type="number" min="0" step="1" value="0" required></div>' +
-    '<div class="campo"><label for="p-muertos">Nacidos muertos</label><input id="p-muertos" type="number" min="0" step="1" value="0" required></div>' +
-    '<div class="campo"><label for="p-momificados">Momificados</label><input id="p-momificados" type="number" min="0" step="1" value="0" required></div></div>' +
+    '<form id="f-parto-repro" novalidate><div class="campo"><label for="p-fecha">Fecha real del parto</label><input id="p-fecha" type="date" value="' + (c.fecha_parto || today()) + '" required></div>' +
+    '<div class="rejilla"><div class="campo"><label for="p-vivos">Nacidos vivos</label><input id="p-vivos" type="number" min="0" step="1" value="' + Number(c.lechones_vivos || 0) + '" required></div>' +
+    '<div class="campo"><label for="p-muertos">Nacidos muertos</label><input id="p-muertos" type="number" min="0" step="1" value="' + Number(c.lechones_muertos || 0) + '" required></div>' +
+    '<div class="campo"><label for="p-momificados">Momificados</label><input id="p-momificados" type="number" min="0" step="1" value="' + Number(c.lechones_momificados || 0) + '" required></div></div>' +
     '<p class="ayuda">El total se calcula con estas cantidades. Este registro reproductivo no crea compras ni movimientos contables de lechones.</p><p class="error" id="p-error" role="alert" hidden></p>' +
-    '<div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Guardar parto</button></div></form>' });
+    '<div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">' + (c.fecha_parto ? 'Guardar cambios' : 'Guardar parto') + '</button></div></form>' });
   const f = m.el.querySelector('#f-parto-repro'), err = f.querySelector('#p-error');
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); err.hidden = true;
@@ -222,9 +224,9 @@ function abrirParto(id, root) {
 function abrirDestete(id, root) {
   const c = root.__reproLote7.ciclos.find((x) => x.id === id); if (!c) return;
   const m = modal({ title: 'Registrar destete', html:
-    '<form id="f-destete-repro" novalidate><div class="campo"><label for="t-fecha">Fecha del destete</label><input id="t-fecha" type="date" value="' + today() + '" required></div>' +
-    '<div class="campo"><label for="t-cantidad">Cantidad de lechones destetados</label><input id="t-cantidad" type="number" min="0" step="1" value="' + Number(c.lechones_vivos || 0) + '" required><span class="ayuda">No puede superar los nacidos vivos registrados (' + num(c.lechones_vivos) + ').</span></div>' +
-    '<p class="error" id="t-error" role="alert" hidden></p><div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Guardar destete</button></div></form>' });
+    '<form id="f-destete-repro" novalidate><div class="campo"><label for="t-fecha">Fecha del destete</label><input id="t-fecha" type="date" value="' + (c.fecha_destete || today()) + '" required></div>' +
+    '<div class="campo"><label for="t-cantidad">Cantidad de lechones destetados</label><input id="t-cantidad" type="number" min="0" step="1" value="' + (c.lechones_destetados == null ? Number(c.lechones_vivos || 0) : Number(c.lechones_destetados)) + '" required><span class="ayuda">No puede superar los nacidos vivos registrados (' + num(c.lechones_vivos) + ').</span></div>' +
+    '<p class="error" id="t-error" role="alert" hidden></p><div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">' + (c.fecha_destete ? 'Guardar cambios' : 'Guardar destete') + '</button></div></form>' });
   const f = m.el.querySelector('#f-destete-repro'), err = f.querySelector('#t-error');
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); err.hidden = true;
