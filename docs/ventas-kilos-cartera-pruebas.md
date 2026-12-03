@@ -19,6 +19,15 @@ Este cambio ajusta el formulario existente de Ventas; no reconstruye el módulo 
 - No se modificaron tablas ni funciones de Supabase.
 - No se modificaron otros módulos ni datos existentes.
 
+## Verificación técnica de esta revisión
+
+- La rama está 9 commits por delante de `main` y no está atrasada respecto a la base consultada.
+- Se revisó el diff completo del PR y no hay comentarios ni revisiones inline registrados.
+- La sintaxis de `js/modules/ventas.js` se comprobó mediante compilación estática del módulo, sin ejecutarlo; no se detectaron errores de sintaxis.
+- GitHub no reporta ejecuciones ni checks para los commits nuevos de esta rama. El workflow existente de GitHub Pages solo despliega desde `main`; no contiene una etapa de pruebas automatizadas.
+- No se ejecutaron pruebas de interfaz porque el repositorio no dispone de vista previa automática para esta rama.
+- La consulta de Supabase fue exclusivamente de lectura. No se escribieron ni modificaron datos.
+
 ## Pruebas manuales pendientes
 
 Estas pruebas no se declaran ejecutadas. Deben completarse después de publicar la rama en un entorno de prueba o tras autorizar la fusión:
