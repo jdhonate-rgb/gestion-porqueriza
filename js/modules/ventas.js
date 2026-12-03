@@ -296,7 +296,7 @@ export async function render({ root }) {
         disp: Number(c.kilos_disponibles) + (propios['s:' + c.sacrificio_id] || 0),
         etiqueta: nombreLote(c.lote_id) + ' · sacrificio ' + fdate(c.fecha) })),
       ...canalComprado.map((c) => ({ ...c, tipo_origen: 'compra_canal', key: 'c:' + c.canal_id, origen_id: c.canal_id,
-        presentacion: comprasCanalTipo[c.compra_id] || 'desprezado',
+        presentacion: comprasCanalTipo[c.compra_id] || null,
         disp: Number(c.kilos_disponibles) + (propios['c:' + c.canal_id] || 0),
         etiqueta: 'Compra en canal · ' + c.proveedor + ' · ' + fdate(c.fecha) })),
     ].filter((c) => c.disp > 0);
@@ -411,7 +411,8 @@ export async function render({ root }) {
     const leerItems = () => [...itemsEl.children].map((d) => {
       const g = (k) => d.querySelector(`[data-k=${k}]`);
       const origen = opciones.find((o) => o.key === g('origen').value) || opciones[0];
-      const pre = origen.tipo_origen === 'compra_canal' ? (origen.presentacion || g('pre').value) : g('pre').value;
+      const pre = origen.tipo_origen === 'compra_canal'
+        ? (origen.presentacion || g('pre').value || 'desprezado') : g('pre').value;
       return { sacrificio_id: origen.tipo_origen === 'sacrificio' ? origen.sacrificio_id : null,
         canal_id: origen.tipo_origen === 'compra_canal' ? origen.canal_id : null,
         _origenKey: origen.key, presentacion: pre,
