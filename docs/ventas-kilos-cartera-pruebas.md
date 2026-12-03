@@ -38,9 +38,11 @@ Estas pruebas no se declaran ejecutadas. Deben completarse después de publicar 
 13. Verificar en la ficha de cada venta el historial de pagos, saldo y detalle de kilos.
 14. Confirmar que la cartera general refleja la suma de saldos de las ventas del cliente.
 
-## Dependencia de la clasificación de compras en canal
+## Dependencia y estado de la clasificación de compras en canal
 
-La columna `compras_canal.tipo_producto` pertenece a la migración separada de Compra y venta en canal. Este PR no ejecuta esa migración. Si todavía no está aplicada, Ventas detecta específicamente el error de columna inexistente y continúa cargando el formulario; no oculta otros errores de base de datos. En ese escenario no puede mostrar la clasificación nueva hasta que se aplique la migración correspondiente.
+La migración `compra_canal_tipo_producto_rpc` ya fue aplicada en Supabase por el trabajo separado del módulo Compra y venta en canal. Se verificó en modo de solo lectura que la columna `compras_canal.tipo_producto` existe como texto nullable y admite `canal_entera`, `media_canal` y `cortes`.
+
+En la verificación actual hay 10 compras y las 10 conservan `tipo_producto = NULL`; no se inventó ni modificó su clasificación. Tampoco hay ítems de venta históricos vinculados a canales compradas. Por eso, hasta que una compra tenga clasificación registrada, Ventas conserva la presentación histórica al editar y usa `desprezado` como compatibilidad en una venta nueva. El formulario mantiene además la tolerancia al caso en que la columna no exista en otra instalación, sin ocultar errores ajenos a esa columna.
 
 ## Límites y consideraciones
 
