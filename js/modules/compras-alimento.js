@@ -3,6 +3,7 @@ import {
   db, q, money, num, fdate, today, esc, errMsg, toast, modal, errorHtml, loading,
   bindMoney, readMoney, setMoney, withBusy, showError, confirmar,
 } from '../lib.js';
+import { RAZAS } from './cerdas-lote7.js';
 
 const PAGE_SIZE = 200;
 
@@ -15,13 +16,17 @@ export async function render({ root }) {
     <header class="page-head">
       <div>
         <h1 tabindex="-1">Compra de alimento</h1>
-        <p class="sub">Cada compra suma sus bultos a la bodega y sale de la cuenta (efectivo o Bancolombia) según cómo pagaste.</p>
+        <p class="sub">Las compras de alimento ingresan a la bodega; los kits de semen ingresan al inventario reproductivo del lote 7.</p>
       </div>
-      <button type="button" class="btn btn-primario" id="btn-nueva">Nueva compra</button>
+      <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
+        <button type="button" class="btn btn-suave" id="btn-kit">Comprar kit de semen</button>
+        <button type="button" class="btn btn-primario" id="btn-nueva">Nueva compra</button>
+      </div>
     </header>
     <div id="panel"></div>`;
   const panel = root.querySelector('#panel');
   root.querySelector('#btn-nueva').addEventListener('click', () => abrir());
+  root.querySelector('#btn-kit').addEventListener('click', () => abrirCompraKit());
   panel.addEventListener('click', (e) => {
     if (e.target.closest('[data-reintentar]')) { cargar(); return; }
     if (e.target.closest('[data-cargar-anteriores]')) { cargarAnteriores(); return; }
@@ -163,6 +168,60 @@ export async function render({ root }) {
             }));
           }
           m.close(); toast(edita ? 'Cambios guardados' : 'Compra guardada: ya está en bodega'); await cargar();
+        } catch (ex) { showError(err, errMsg(ex)); }
+      });
+    });
+  }
+
+  function abrirCompraKit() {
+    const m = modal({ title: 'Comprar kit de semen', html:
+      `<form id="f-kit-compra" novalidate>
+        <div class="campo"><label for="kc-raza">Raza</label><select id="kc-raza" required><option value="">Selecciona la raza</option>
+          ${RAZAS.map((r) => `<option value="${esc(r)}">${esc(r)}</option>`).join('')}</select></div>
+        <div class="campo"><label for="kc-proveedor">Proveedor</label><input id="kc-proveedor" maxlength="160" value="Granja la Española" required></div>
+        <div class="rejilla">
+          <div class="campo"><label for="kc-fecha">Fecha de compra o recepción</label><input id="kc-fecha" type="date" value="${today()}" required></div>
+          <div class="campo"><label for="kc-vencimiento">Fecha de vencimiento</label><input id="kc-vencimiento" type="date" required></div>
+        </div>
+        <div class="campo"><label for="kc-lote">Lote del producto</label><input id="kc-lote" maxlength="120" required></div>
+        <div class="campo"><label for="kc-dosis">Cantidad de dosis recibidas</label><input id="kc-dosis" type="number" inputmode="numeric" min="1" step="1" required></div>
+        <div class="campo"><label for="kc-conservacion">Condiciones de conservación</label><textarea id="kc-conservacion" rows="3" maxlength="1000" placeholder="Indicaciones del proveedor" required></textarea></div>
+        <p class="ayuda">El kit se registra completo y queda disponible en el inventario reproductivo del lote 7. No se mezcla con la bodega de alimentos.</p>
+        <p class="error" id="kc-error" role="alert" hidden></p>
+        <div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button>
+          <button type="submit" class="btn btn-primario">Registrar compra y entrada al inventario</button></div>
+      </form>` });
+    const f = m.el.querySelector('#f-kit-compra');
+    const $ = (s) => f.querySelector(s);
+    const err = $('#kc-error');
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault(); err.hidden = true;
+      const dosis = Number($('#kc-dosis').value);
+      const fecha = $('#kc-fecha').value;
+      const vencimiento = $('#kc-vencimiento').value;
+      const proveedor = $('#kc-proveedor').value.trim();
+      const lote = $('#kc-lote').value.trim();
+      const conservacion = $('#kc-conservacion').value.trim();
+      if (!$('#kc-raza').value) return showError(err, 'Selecciona la raza del kit.');
+      if (!proveedor) return showError(err, 'Escribe el proveedor.');
+      if (!fecha || !vencimiento) return showError(err, 'Completa las fechas de compra y vencimiento.');
+      if (vencimiento < fecha) return showError(err, 'El vencimiento no puede ser anterior a la fecha de compra o recepción.');
+      if (!lote) return showError(err, 'Escribe el lote del producto.');
+      if (!Number.isInteger(dosis) || dosis <= 0) return showError(err, 'La cantidad de dosis debe ser un entero mayor que cero.');
+      if (!conservacion) return showError(err, 'Escribe las condiciones de conservación indicadas por el proveedor.');
+      await withBusy(f.querySelector('[type=submit]'), async () => {
+        try {
+          await q(db.from('kits_semen_lote7').insert({
+            raza: $('#kc-raza').value,
+            proveedor,
+            fecha_compra_recepcion: fecha,
+            lote_producto: lote,
+            fecha_vencimiento: vencimiento,
+            dosis_recibidas: dosis,
+            condiciones_conservacion: conservacion,
+          }));
+          m.close();
+          toast('Kit comprado y agregado al inventario reproductivo del lote 7');
         } catch (ex) { showError(err, errMsg(ex)); }
       });
     });
