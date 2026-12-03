@@ -10,7 +10,7 @@ const ESTADO = {
   pagada: { txt: 'Pagada', cls: 'chip-verde' },
 };
 const METODO = { efectivo: 'Efectivo', transferencia: 'Transferencia' };
-const PRESENT = { entero: 'Entero', desprezado: 'Desprezado' };
+const PRESENT = { entero: 'Entero', desprezado: 'Desprezado', canal_entera: 'Canal entera', media_canal: 'Media canal', cortes: 'Cortes' };
 
 const radiosMetodo = (name = 'metodo') => `
   <fieldset class="segmento campo"><legend>Método de pago</legend>
@@ -256,7 +256,7 @@ export async function render({ root }) {
   async function abrirVenta(venta, alTerminar) {
     const edita = !!venta;
     const m = modal({ title: edita ? 'Editar venta' : 'Nueva venta', html: loading(), wide: true });
-    let clientes; let canal; let canalComprado; let cartera; let itemsPrev = []; let pagosPrev = [];
+    let clientes; let canal; let canalComprado; let comprasCanalTipo = {}; let cartera; let itemsPrev = []; let pagosPrev = [];
     try {
       [clientes, canal, canalComprado, cartera] = await Promise.all([
         q(db.from('clientes').select('id,nombre,telefono').eq('activo', true).order('nombre')),
@@ -264,6 +264,11 @@ export async function render({ root }) {
         q(db.from('v_canal_comercial_disponible').select('*').order('fecha', { ascending: false })),
         q(db.from('v_cartera_clientes').select('cliente_id,saldo_total,dias_deuda_mas_antigua')),
       ]);
+      const comprasIds = [...new Set(canalComprado.map((c) => c.compra_id).filter(Boolean))];
+      if (comprasIds.length) {
+        const compras = await q(db.from('compras_canal').select('id,tipo_producto').in('id', comprasIds));
+        comprasCanalTipo = Object.fromEntries(compras.map((c) => [c.id, c.tipo_producto]));
+      }
       if (edita) {
         itemsPrev = await q(db.from('venta_items').select('*').eq('venta_id', venta.venta_id).order('id'));
         pagosPrev = await q(db.from('pagos_venta').select('metodo').eq('venta_id', venta.venta_id));
@@ -282,6 +287,7 @@ export async function render({ root }) {
         disp: Number(c.kilos_disponibles) + (propios['s:' + c.sacrificio_id] || 0),
         etiqueta: nombreLote(c.lote_id) + ' · sacrificio ' + fdate(c.fecha) })),
       ...canalComprado.map((c) => ({ ...c, tipo_origen: 'compra_canal', key: 'c:' + c.canal_id, origen_id: c.canal_id,
+        presentacion: comprasCanalTipo[c.compra_id] || 'desprezado',
         disp: Number(c.kilos_disponibles) + (propios['c:' + c.canal_id] || 0),
         etiqueta: 'Compra en canal · ' + c.proveedor + ' · ' + fdate(c.fecha) })),
     ].filter((c) => c.disp > 0);
@@ -317,6 +323,11 @@ export async function render({ root }) {
       <div id="v-items"></div>
       <button type="button" class="btn btn-suave btn-chico" id="v-mas">＋ Agregar otro corte</button>
       <p class="total-linea">Total de la venta <strong id="v-total">$ 0</strong></p>
+      <div class="tiles" id="v-cartera-preview" hidden>
+        <div class="tile"><strong id="v-deuda-anterior">$ 0</strong><span>Deuda anterior del cliente</span></div>
+        <div class="tile"><strong id="v-nueva-deuda">$ 0</strong><span>Saldo de esta venta</span></div>
+        <div class="tile"><strong id="v-deuda-acumulada">$ 0</strong><span>Deuda total después de esta venta</span></div>
+      </div>
 
       <div id="v-bloque-contado">${radiosMetodo('v-metodo')}</div>
       <div id="v-bloque-credito" hidden>
@@ -347,17 +358,22 @@ export async function render({ root }) {
     const filaItem = (it) => {
       const id = ++n;
       const sel = it ? (it.canal_id ? 'c:' + it.canal_id : 's:' + it.sacrificio_id) : opciones[0].key;
+      const origenInicial = opciones.find((o) => o.key === sel) || opciones[0];
+      const presentacionInicial = it?.presentacion || origenInicial.presentacion || 'desprezado';
+      const esCompraCanal = origenInicial.tipo_origen === 'compra_canal';
       const div = document.createElement('div');
       div.className = 'item-venta';
       div.innerHTML = `
         <div class="rejilla">
           <div class="campo"><label for="i-sac-${id}">Origen de la carne</label><select id="i-sac-${id}" data-k="origen">${optOrigen(sel)}</select></div>
           <div class="campo"><label for="i-pre-${id}">Presentación</label>
-            <select id="i-pre-${id}" data-k="pre"><option value="desprezado"${it?.presentacion === 'desprezado' || !it ? ' selected' : ''}>Desprezado (solo kilos)</option>
-              <option value="entero"${it?.presentacion === 'entero' ? ' selected' : ''}>Entero (cuenta cerdos)</option></select></div>
+            <select id="i-pre-${id}" data-k="pre">${esCompraCanal
+              ? `<option value="${esc(presentacionInicial)}" selected>${esc(PRESENT[presentacionInicial] || 'Sin clasificar')}</option>`
+              : `<option value="desprezado"${presentacionInicial === 'desprezado' ? ' selected' : ''}>Desprezado</option><option value="entero"${presentacionInicial === 'entero' ? ' selected' : ''}>Entero</option>`}</select></div>
           <div class="campo" data-c="cerdos" hidden><label for="i-cer-${id}">Cerdos</label><input id="i-cer-${id}" data-k="cer" type="number" min="1" step="1" inputmode="numeric" value="${esc(it?.cantidad_cerdos ?? '')}"></div>
           <div class="campo"><label for="i-kg-${id}">Kilos</label><input id="i-kg-${id}" data-k="kg" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(it?.kilos ?? '')}"></div>
           <div class="campo"><label for="i-pre2-${id}">Precio por kilo</label><input id="i-pre2-${id}" data-k="precio" type="text" inputmode="numeric" autocomplete="off" placeholder="$ 0"></div>
+          <div class="campo"><label for="i-total-${id}">Total de esta presentación</label><input id="i-total-${id}" data-k="subtotal" type="text" value="$ 0" readonly aria-readonly="true"></div>
         </div>
         <div class="item-pie"><span class="item-sub" data-k="sub">$ 0</span>
           <button type="button" class="btn-texto peligro" data-k="quitar">Quitar</button></div>`;
@@ -371,8 +387,8 @@ export async function render({ root }) {
     };
     const leerItems = () => [...itemsEl.children].map((d) => {
       const g = (k) => d.querySelector(`[data-k=${k}]`);
-      const pre = g('pre').value;
       const origen = opciones.find((o) => o.key === g('origen').value) || opciones[0];
+      const pre = origen.tipo_origen === 'compra_canal' ? (origen.presentacion || g('pre').value) : g('pre').value;
       return { sacrificio_id: origen.tipo_origen === 'sacrificio' ? origen.sacrificio_id : null,
         canal_id: origen.tipo_origen === 'compra_canal' ? origen.canal_id : null,
         _origenKey: origen.key, presentacion: pre,
@@ -386,14 +402,24 @@ export async function render({ root }) {
         const origen = opciones.find((o) => o.key === it._origenKey);
         const soloKilos = origen?.tipo_origen === 'compra_canal';
         const presentacion = it._d.querySelector('[data-k=pre]');
-        if (soloKilos) presentacion.value = 'desprezado';
         presentacion.disabled = soloKilos;
         it._d.querySelector('[data-c=cerdos]').hidden = soloKilos || it.presentacion !== 'entero';
         it._d.querySelector('[data-k=sub]').textContent = money(sub);
+        it._d.querySelector('[data-k=subtotal]').value = money(sub);
         total += sub;
       });
       $('#v-total').textContent = money(total);
       const tipo = f.querySelector('input[name=v-tipo]:checked').value;
+      const clienteActual = $('#v-cliente').value;
+      const carteraActual = cartera.find((x) => x.cliente_id === clienteActual);
+      const saldoVentaEditada = edita && clienteActual === venta.cliente_id ? Number(venta.saldo || 0) : 0;
+      const deudaAnterior = Math.max(0, Number(carteraActual?.saldo_total || 0) - saldoVentaEditada);
+      const abonoActual = tipo === 'credito' ? readMoney($('#v-abono')) : 0;
+      const saldoNuevaVenta = tipo === 'credito' ? Math.max(0, total - abonoActual) : 0;
+      $('#v-cartera-preview').hidden = !clienteActual || clienteActual === '__nuevo__';
+      $('#v-deuda-anterior').textContent = money(deudaAnterior);
+      $('#v-nueva-deuda').textContent = money(saldoNuevaVenta);
+      $('#v-deuda-acumulada').textContent = money(deudaAnterior + saldoNuevaVenta);
       $('#v-bloque-contado').hidden = tipo !== 'contado';
       $('#v-bloque-credito').hidden = tipo !== 'credito';
       if (tipo === 'credito') {
@@ -418,6 +444,7 @@ export async function render({ root }) {
         el.hidden = false;
         el.innerHTML = `Ojo: este cliente ya debe <strong>${money(c.saldo_total)}</strong>${c.dias_deuda_mas_antigua != null ? ` desde hace ${c.dias_deuda_mas_antigua} días` : ''}. Puedes venderle igual.`;
       } else el.hidden = true;
+      recalc();
     };
     $('#v-cliente').addEventListener('change', aviso);
     aviso();
