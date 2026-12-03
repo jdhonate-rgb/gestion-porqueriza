@@ -1,7 +1,7 @@
 /* Manejo reproductivo del Lote 7: kits completos de semen, inseminaciones y resultados. */
 import { db, q, num, esc, fdate, addDays, today, modal, toast, errMsg, withBusy, showError } from '../lib.js';
 
-const RAZAS = ['Pietrain', 'Duroc', 'Belga blanco', 'Large White'];
+export const RAZAS = ['Pietrain', 'Duroc', 'Belga blanco', 'Large White'];
 const ESTADOS = { pendiente: 'Pendiente de diagnóstico', gestante: 'Gestante', no_gestante: 'No gestante', perdida: 'Pérdida gestacional' };
 const horaColombia = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date());
 
@@ -33,7 +33,7 @@ export async function render({ root }) {
       '<div><dt>Dosis recibidas</dt><dd>' + num(k.dosis_recibidas) + '</dd></div>' +
       '<div><dt>Dosis disponibles</dt><dd>' + num(k.dosis_disponibles) + '</dd></div></dl>' +
       '<p class="repro7-conservacion"><strong>Conservación:</strong> ' + esc(k.condiciones_conservacion) + '</p></article>';
-  }).join('') + '</div>' : '<p class="repro7-vacio">Todavía no hay kits registrados. Usa «Comprar kit de semen» para registrar la compra y entrada a bodega.</p>';
+  }).join('') + '</div>' : '<p class="repro7-vacio">Todavía no hay kits registrados. Usa «Registrar entrada de kit» para registrar la compra y entrada a bodega.</p>';
 
   const cerdasHtml = cerdas.map((cerda) => {
     const historial = ciclosDe(cerda.id);
@@ -74,7 +74,7 @@ export async function render({ root }) {
   }).join('');
 
   root.innerHTML = '<section class="repro7"><header class="repro7-cab"><div><h3>Manejo reproductivo</h3><p class="ayuda">Lote 7 · Kits completos de semen e historial por cerda.</p></div>' +
-    '<button type="button" class="btn btn-primario" data-kit-nuevo>+ Comprar kit de semen</button></header>' +
+    '<button type="button" class="btn btn-primario" data-kit-nuevo>+ Registrar entrada de kit</button></header>' +
     '<div class="repro7-kpis"><article><span>Dosis disponibles</span><strong>' + num(disponibles) + '</strong></article>' +
     '<article><span>Kits con existencias</span><strong>' + num(kitsActivos) + '</strong></article>' +
     '<article><span>Ciclos en seguimiento</span><strong>' + num(pendientes) + '</strong></article>' +
@@ -99,7 +99,7 @@ export async function render({ root }) {
 }
 
 function abrirKit(root) {
-  const m = modal({ title: 'Comprar kit de semen', html:
+  const m = modal({ title: 'Registrar entrada de kit completo', html:
     '<form id="f-kit" novalidate><div class="campo"><label for="k-raza">Raza</label><select id="k-raza" required><option value="">Selecciona la raza</option>' +
     RAZAS.map((r) => '<option value="' + esc(r) + '">' + esc(r) + '</option>').join('') + '</select></div>' +
     '<div class="campo"><label for="k-proveedor">Proveedor</label><input id="k-proveedor" maxlength="160" value="Granja la Española" required></div>' +
@@ -126,7 +126,7 @@ function abrirKit(root) {
         await q(db.from('kits_semen_lote7').insert({ raza: $('#k-raza').value, proveedor: $('#k-proveedor').value.trim(),
           fecha_compra_recepcion: $('#k-fecha').value, lote_producto: $('#k-lote').value.trim(),
           fecha_vencimiento: $('#k-vencimiento').value, dosis_recibidas: dosis, condiciones_conservacion: $('#k-conservacion').value.trim() }));
-        m.close(); toast('Compra registrada: kit recibido en inventario'); await render({ root });
+        m.close(); toast('Kit recibido en inventario'); await render({ root });
       } catch (ex) { showError(err, errMsg(ex)); }
     });
   });
