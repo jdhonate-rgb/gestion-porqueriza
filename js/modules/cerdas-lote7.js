@@ -33,7 +33,7 @@ export async function render({ root }) {
       '<div><dt>Dosis recibidas</dt><dd>' + num(k.dosis_recibidas) + '</dd></div>' +
       '<div><dt>Dosis disponibles</dt><dd>' + num(k.dosis_disponibles) + '</dd></div></dl>' +
       '<p class="repro7-conservacion"><strong>Conservación:</strong> ' + esc(k.condiciones_conservacion) + '</p></article>';
-  }).join('') + '</div>' : '<p class="repro7-vacio">Todavía no hay kits registrados. Usa «Registrar entrada de kit» para registrar la compra y entrada a bodega.</p>';
+  }).join('') + '</div>' : '<p class="repro7-vacio">Todavía no hay kits registrados. Las compras se registran desde «Compra de alimento». Aquí puedes registrar una entrada de kit que ya fue recibida.</p>';
 
   const cerdasHtml = cerdas.map((cerda) => {
     const historial = ciclosDe(cerda.id);
@@ -109,7 +109,7 @@ function abrirKit(root) {
     '<div class="campo"><label for="k-dosis">Cantidad de dosis recibidas</label><input id="k-dosis" type="number" inputmode="numeric" min="1" step="1" required></div>' +
     '<div class="campo"><label for="k-conservacion">Condiciones de conservación</label><textarea id="k-conservacion" rows="3" maxlength="1000" placeholder="Indicaciones del proveedor" required></textarea></div>' +
     '<p class="ayuda">El kit se registra completo. No se crean registros separados para sus componentes.</p><p class="error" id="k-error" role="alert" hidden></p>' +
-    '<div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Registrar compra y entrada a bodega</button></div></form>' });
+    '<div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Registrar entrada al inventario</button></div></form>' });
   const f = m.el.querySelector('#f-kit'), $ = (s) => f.querySelector(s), err = $('#k-error');
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); err.hidden = true;
