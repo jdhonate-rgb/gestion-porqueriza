@@ -415,7 +415,8 @@ export async function render({ root }) {
       const saldoVentaEditada = edita && clienteActual === venta.cliente_id ? Number(venta.saldo || 0) : 0;
       const deudaAnterior = Math.max(0, Number(carteraActual?.saldo_total || 0) - saldoVentaEditada);
       const abonoActual = tipo === 'credito' ? readMoney($('#v-abono')) : 0;
-      const saldoNuevaVenta = tipo === 'credito' ? Math.max(0, total - abonoActual) : 0;
+      const pagadoVentaEditada = edita ? Number(venta.pagado || 0) : abonoActual;
+      const saldoNuevaVenta = tipo === 'credito' ? Math.max(0, total - pagadoVentaEditada) : 0;
       $('#v-cartera-preview').hidden = !clienteActual || clienteActual === '__nuevo__';
       $('#v-deuda-anterior').textContent = money(deudaAnterior);
       $('#v-nueva-deuda').textContent = money(saldoNuevaVenta);
