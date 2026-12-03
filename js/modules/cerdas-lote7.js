@@ -33,7 +33,7 @@ export async function render({ root }) {
       '<div><dt>Dosis recibidas</dt><dd>' + num(k.dosis_recibidas) + '</dd></div>' +
       '<div><dt>Dosis disponibles</dt><dd>' + num(k.dosis_disponibles) + '</dd></div></dl>' +
       '<p class="repro7-conservacion"><strong>Conservación:</strong> ' + esc(k.condiciones_conservacion) + '</p></article>';
-  }).join('') + '</div>' : '<p class="repro7-vacio">Todavía no hay kits registrados. Usa «Cargar kit de semen» para registrar la primera recepción.</p>';
+  }).join('') + '</div>' : '<p class="repro7-vacio">Todavía no hay kits registrados. Usa «Comprar kit de semen» para registrar la compra y entrada a bodega.</p>';
 
   const cerdasHtml = cerdas.map((cerda) => {
     const historial = ciclosDe(cerda.id);
@@ -74,7 +74,7 @@ export async function render({ root }) {
   }).join('');
 
   root.innerHTML = '<section class="repro7"><header class="repro7-cab"><div><h3>Manejo reproductivo</h3><p class="ayuda">Lote 7 · Kits completos de semen e historial por cerda.</p></div>' +
-    '<button type="button" class="btn btn-primario" data-kit-nuevo>+ Cargar kit de semen</button></header>' +
+    '<button type="button" class="btn btn-primario" data-kit-nuevo>+ Comprar kit de semen</button></header>' +
     '<div class="repro7-kpis"><article><span>Dosis disponibles</span><strong>' + num(disponibles) + '</strong></article>' +
     '<article><span>Kits con existencias</span><strong>' + num(kitsActivos) + '</strong></article>' +
     '<article><span>Ciclos en seguimiento</span><strong>' + num(pendientes) + '</strong></article>' +
@@ -99,17 +99,17 @@ export async function render({ root }) {
 }
 
 function abrirKit(root) {
-  const m = modal({ title: 'Cargar kit completo de semen', html:
+  const m = modal({ title: 'Comprar kit de semen', html:
     '<form id="f-kit" novalidate><div class="campo"><label for="k-raza">Raza</label><select id="k-raza" required><option value="">Selecciona la raza</option>' +
     RAZAS.map((r) => '<option value="' + esc(r) + '">' + esc(r) + '</option>').join('') + '</select></div>' +
-    '<div class="campo"><label for="k-proveedor">Proveedor</label><input id="k-proveedor" maxlength="160" required></div>' +
+    '<div class="campo"><label for="k-proveedor">Proveedor</label><input id="k-proveedor" maxlength="160" value="Granja la Española" required></div>' +
     '<div class="rejilla"><div class="campo"><label for="k-fecha">Fecha de compra o recepción</label><input id="k-fecha" type="date" value="' + today() + '" required></div>' +
     '<div class="campo"><label for="k-vencimiento">Fecha de vencimiento</label><input id="k-vencimiento" type="date" required></div></div>' +
     '<div class="campo"><label for="k-lote">Lote del producto</label><input id="k-lote" maxlength="120" required></div>' +
     '<div class="campo"><label for="k-dosis">Cantidad de dosis recibidas</label><input id="k-dosis" type="number" inputmode="numeric" min="1" step="1" required></div>' +
     '<div class="campo"><label for="k-conservacion">Condiciones de conservación</label><textarea id="k-conservacion" rows="3" maxlength="1000" placeholder="Indicaciones del proveedor" required></textarea></div>' +
     '<p class="ayuda">El kit se registra completo. No se crean registros separados para sus componentes.</p><p class="error" id="k-error" role="alert" hidden></p>' +
-    '<div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Guardar kit</button></div></form>' });
+    '<div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button><button type="submit" class="btn btn-primario">Registrar compra y entrada a bodega</button></div></form>' });
   const f = m.el.querySelector('#f-kit'), $ = (s) => f.querySelector(s), err = $('#k-error');
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); err.hidden = true;
@@ -126,7 +126,7 @@ function abrirKit(root) {
         await q(db.from('kits_semen_lote7').insert({ raza: $('#k-raza').value, proveedor: $('#k-proveedor').value.trim(),
           fecha_compra_recepcion: $('#k-fecha').value, lote_producto: $('#k-lote').value.trim(),
           fecha_vencimiento: $('#k-vencimiento').value, dosis_recibidas: dosis, condiciones_conservacion: $('#k-conservacion').value.trim() }));
-        m.close(); toast('Kit de semen registrado'); await render({ root });
+        m.close(); toast('Compra registrada: kit recibido en inventario'); await render({ root });
       } catch (ex) { showError(err, errMsg(ex)); }
     });
   });
