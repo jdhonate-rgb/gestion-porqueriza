@@ -29,7 +29,7 @@ Estas pruebas no se declaran ejecutadas. Deben completarse después de publicar 
 4. Repetir para media canal y cortes.
 5. Cambiar kilos y precio/kg y comprobar que subtotal y total general se actualizan inmediatamente.
 6. Intentar vender más kilos que los disponibles; comprobar que el sistema lo impide.
-6. Seleccionar un cliente sin deuda y comprobar que deuda anterior es $0.
+7. Seleccionar un cliente sin deuda y comprobar que deuda anterior es $0.
 7. Seleccionar un cliente con deuda anterior de $60.000 y preparar una nueva venta a crédito por $120.000 sin abono; comprobar que la deuda acumulada proyectada sea $180.000.
 8. Registrar un abono inicial de $30.000 en esa nueva venta; comprobar que la deuda acumulada proyectada sea $150.000.
 9. Registrar una nueva venta de contado a un cliente con deuda anterior; comprobar que no se borre ni aumente su saldo anterior.
