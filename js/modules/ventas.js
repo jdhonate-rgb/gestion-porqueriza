@@ -266,8 +266,17 @@ export async function render({ root }) {
       ]);
       const comprasIds = [...new Set(canalComprado.map((c) => c.compra_id).filter(Boolean))];
       if (comprasIds.length) {
-        const compras = await q(db.from('compras_canal').select('id,tipo_producto').in('id', comprasIds));
-        comprasCanalTipo = Object.fromEntries(compras.map((c) => [c.id, c.tipo_producto]));
+        try {
+          const compras = await q(db.from('compras_canal').select('id,tipo_producto').in('id', comprasIds));
+          comprasCanalTipo = Object.fromEntries(compras.map((c) => [c.id, c.tipo_producto]));
+        } catch (e) {
+          // La columna llega con la migración de clasificación de compras en canal.
+          // Si aún no existe, Ventas debe seguir abriendo y usar la presentación histórica.
+          const faltaTipoProducto = ['42703', 'PGRST204'].includes(e?.code)
+            || (/tipo_producto/i.test(e?.message || '') && /(column|schema cache|does not exist|no existe)/i.test(e?.message || ''));
+          if (!faltaTipoProducto) throw e;
+          console.warn('Compras en canal aún no tienen tipo_producto; se conserva la presentación histórica hasta aplicar su migración.');
+        }
       }
       if (edita) {
         itemsPrev = await q(db.from('venta_items').select('*').eq('venta_id', venta.venta_id).order('id'));
