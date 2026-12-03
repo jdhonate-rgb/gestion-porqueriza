@@ -135,7 +135,7 @@ function abrirKit(root) {
 function abrirInseminacion(cerdaId, root) {
   const disponibles = root.__reproLote7.kits.filter((k) => k.estado === 'disponible' && Number(k.dosis_disponibles) > 0);
   const cerda = root.__reproLote7.cerdas.find((c) => c.id === cerdaId);
-  if (!disponibles.length) { toast('No hay dosis disponibles y vigentes. Primero carga un kit de semen.', 'mal'); return; }
+  if (!disponibles.length) { toast('No hay dosis disponibles y vigentes. Primero registra la compra de un kit de semen.', 'mal'); return; }
   const m = modal({ title: 'Registrar inseminación · ' + (cerda?.nombre || 'Cerda'), html:
     '<form id="f-inseminacion" novalidate><div class="rejilla"><div class="campo"><label for="i-fecha">Fecha</label><input id="i-fecha" type="date" value="' + today() + '" required></div>' +
     '<div class="campo"><label for="i-hora">Hora</label><input id="i-hora" type="time" value="' + horaColombia() + '" required></div></div>' +
