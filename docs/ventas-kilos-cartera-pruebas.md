@@ -21,16 +21,17 @@ Este cambio ajusta el formulario existente de Ventas; no reconstruye el módulo 
 
 ## Verificación técnica de esta revisión
 
-- La rama está 9 commits por delante de `main` y no está atrasada respecto a la base consultada.
-- Se revisó el diff completo del PR y no hay comentarios ni revisiones inline registrados.
-- La sintaxis de `js/modules/ventas.js` se comprobó mediante compilación estática del módulo, sin ejecutarlo; no se detectaron errores de sintaxis.
-- GitHub no reporta ejecuciones ni checks para los commits nuevos de esta rama. El workflow existente de GitHub Pages solo despliega desde `main`; no contiene una etapa de pruebas automatizadas.
-- No se ejecutaron pruebas de interfaz porque el repositorio no dispone de vista previa automática para esta rama.
+- La rama está 11 commits por delante de `main` y no está atrasada respecto a la base consultada (estado comprobado antes de esta actualización documental).
+- El PR está abierto y GitHub reporta `mergeable: true` y estado `clean`; no hay comentarios ni revisiones inline registrados.
+- La validación automática del PR terminó correctamente en el commit `a5932b51b30663fe6dc4c38f9f3fa0c73c639269`: el workflow `Validar cambios de la aplicación` comprobó la sintaxis de todos los archivos JavaScript de `js/` y concluyó `success`.
+- La validación anterior de `js/modules/ventas.js` mediante compilación estática también fue correcta.
+- El workflow de GitHub Pages publica únicamente al hacer `push` a `main`; no crea una vista previa para ramas o PR. No se inició ningún despliegue ni se activaron servicios externos.
+- Las pruebas funcionales de interfaz siguen pendientes: el workflow valida sintaxis, pero no ejecuta el navegador ni prueba operaciones reales del formulario.
 - La consulta de Supabase fue exclusivamente de lectura. No se escribieron ni modificaron datos.
 
 ## Pruebas manuales pendientes
 
-Estas pruebas no se declaran ejecutadas. Deben completarse después de publicar la rama en un entorno de prueba o tras autorizar la fusión:
+Estas pruebas no se declaran ejecutadas. Deben completarse en un entorno de prueba con credenciales de acceso de prueba; no se deben usar datos productivos para validaciones que escriban:
 
 1. Registrar una venta de sacrificio propio en kilos; comprobar subtotal = kilos × precio/kg.
 2. Con la migración de clasificación aplicada, registrar una venta desde compra de canal entera; comprobar que la presentación se muestra como Canal entera y no se puede cambiar en la venta.
