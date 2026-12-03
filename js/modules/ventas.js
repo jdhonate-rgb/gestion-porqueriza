@@ -359,7 +359,8 @@ export async function render({ root }) {
       const id = ++n;
       const sel = it ? (it.canal_id ? 'c:' + it.canal_id : 's:' + it.sacrificio_id) : opciones[0].key;
       const origenInicial = opciones.find((o) => o.key === sel) || opciones[0];
-      const presentacionInicial = it?.presentacion || origenInicial.presentacion || 'desprezado';
+      const presentacionInicial = origenInicial.tipo_origen === 'compra_canal'
+        ? (origenInicial.presentacion || it?.presentacion || 'desprezado') : (it?.presentacion || 'desprezado');
       const esCompraCanal = origenInicial.tipo_origen === 'compra_canal';
       const div = document.createElement('div');
       div.className = 'item-venta';
@@ -382,7 +383,20 @@ export async function render({ root }) {
       if (it) setMoney(div.querySelector('[data-k=precio]'), Number(it.precio_kilo));
       div.querySelector('[data-k=quitar]').addEventListener('click', () => { if (itemsEl.children.length > 1) { div.remove(); recalc(); } else toast('La venta necesita al menos un corte', 'mal'); });
       div.addEventListener('input', recalc);
-      div.addEventListener('change', recalc);
+      div.addEventListener('change', (e) => {
+        if (e.target.matches('[data-k=origen]')) {
+          const origen = opciones.find((o) => o.key === e.target.value) || opciones[0];
+          const campo = div.querySelector('[data-k=pre]');
+          if (origen.tipo_origen === 'compra_canal') {
+            const valor = origen.presentacion || 'desprezado';
+            campo.innerHTML = `<option value="${esc(valor)}" selected>${esc(PRESENT[valor] || 'Sin clasificar')}</option>`;
+          } else {
+            campo.innerHTML = `<option value="desprezado">Desprezado</option><option value="entero">Entero</option>`;
+            campo.value = 'desprezado';
+          }
+        }
+        recalc();
+      });
       recalc();
     };
     const leerItems = () => [...itemsEl.children].map((d) => {
