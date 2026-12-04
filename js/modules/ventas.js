@@ -381,15 +381,19 @@ export async function render({ root }) {
               ? `<option value="${esc(presentacionInicial)}" selected>${esc(PRESENT[presentacionInicial] || 'Sin clasificar')}</option>`
               : `<option value="desprezado"${presentacionInicial === 'desprezado' ? ' selected' : ''}>Desprezado</option><option value="entero"${presentacionInicial === 'entero' ? ' selected' : ''}>Entero</option>`}</select></div>
           <div class="campo" data-c="cerdos" hidden><label for="i-cer-${id}">Cerdos</label><input id="i-cer-${id}" data-k="cer" type="number" min="1" step="1" inputmode="numeric" value="${esc(it?.cantidad_cerdos ?? '')}"></div>
-          <div class="campo"><label for="i-kg-${id}">Kilos</label><input id="i-kg-${id}" data-k="kg" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(it?.kilos ?? '')}"></div>
+          <div class="campo"><label for="i-valor-${id}">Valor que pagará el cliente</label><input id="i-valor-${id}" data-k="valor" type="text" inputmode="numeric" autocomplete="off" placeholder="$ 0"></div>
           <div class="campo"><label for="i-pre2-${id}">Precio por kilo</label><input id="i-pre2-${id}" data-k="precio" type="text" inputmode="numeric" autocomplete="off" placeholder="$ 0"></div>
-          <div class="campo"><label for="i-total-${id}">Total de esta presentación</label><input id="i-total-${id}" data-k="subtotal" type="text" value="$ 0" readonly aria-readonly="true"></div>
+          <div class="campo"><label for="i-kg-${id}">Kilos calculados</label><input id="i-kg-${id}" data-k="kg" type="text" value="0" readonly aria-readonly="true"></div>
         </div>
         <div class="item-pie"><span class="item-sub" data-k="sub">$ 0</span>
           <button type="button" class="btn-texto peligro" data-k="quitar">Quitar</button></div>`;
       itemsEl.appendChild(div);
+      bindMoney(div.querySelector('[data-k=valor]'));
       bindMoney(div.querySelector('[data-k=precio]'));
-      if (it) setMoney(div.querySelector('[data-k=precio]'), Number(it.precio_kilo));
+      if (it) {
+        setMoney(div.querySelector('[data-k=precio]'), Number(it.precio_kilo));
+        setMoney(div.querySelector('[data-k=valor]'), Math.round(Number(it.kilos) * Number(it.precio_kilo)));
+      }
       div.querySelector('[data-k=quitar]').addEventListener('click', () => { if (itemsEl.children.length > 1) { div.remove(); recalc(); } else toast('La venta necesita al menos un corte', 'mal'); });
       div.addEventListener('input', recalc);
       div.addEventListener('change', (e) => {
@@ -417,19 +421,20 @@ export async function render({ root }) {
         canal_id: origen.tipo_origen === 'compra_canal' ? origen.canal_id : null,
         _origenKey: origen.key, presentacion: pre,
         cantidad_cerdos: pre === 'entero' ? Number(g('cer').value || 0) : null,
-        kilos: Number(g('kg').value || 0), precio_kilo: readMoney(g('precio')), _d: d };
+        valor_pagar: readMoney(g('valor')), precio_kilo: readMoney(g('precio')),
+        kilos: readMoney(g('precio')) > 0 ? readMoney(g('valor')) / readMoney(g('precio')) : 0, _d: d };
     });
     function recalc() {
       let total = 0;
       leerItems().forEach((it) => {
-        const sub = Math.round(it.kilos * it.precio_kilo);
+        const sub = it.valor_pagar;
         const origen = opciones.find((o) => o.key === it._origenKey);
+        it._d.querySelector('[data-k=kg]').value = it.precio_kilo > 0 ? num(it.kilos) : '0';
         const soloKilos = origen?.tipo_origen === 'compra_canal';
         const presentacion = it._d.querySelector('[data-k=pre]');
         presentacion.disabled = soloKilos;
         it._d.querySelector('[data-c=cerdos]').hidden = soloKilos || it.presentacion !== 'entero';
         it._d.querySelector('[data-k=sub]').textContent = money(sub);
-        it._d.querySelector('[data-k=subtotal]').value = money(sub);
         total += sub;
       });
       $('#v-total').textContent = money(total);
@@ -484,19 +489,20 @@ export async function render({ root }) {
       const items = leerItems();
       for (const [i, it] of items.entries()) {
         const x = items.length > 1 ? ` (corte ${i + 1})` : '';
-        if (!(it.kilos > 0)) return showError(err, `Escribe los kilos${x}.`);
+        if (!(it.valor_pagar > 0)) return showError(err, `Escribe el valor que pagará el cliente${x}.`);
         if (!(it.precio_kilo > 0)) return showError(err, `Escribe el precio por kilo${x}.`);
+        if (!(it.kilos > 0)) return showError(err, `No se pudieron calcular los kilos. Revisa el valor y el precio por kilo${x}.`);
         if (it.presentacion === 'entero' && !(it.cantidad_cerdos > 0)) return showError(err, `Escribe cuántos cerdos son${x}.`);
         const disp = opciones.find((o) => o.key === it._origenKey)?.disp ?? 0;
         const mismos = items.filter((o) => o._origenKey === it._origenKey).reduce((a, o) => a + o.kilos, 0);
         if (mismos > disp + 0.001) return showError(err, `De ese origen solo quedan ${num(disp)} kg disponibles${x}.`);
       }
-      const total = items.reduce((a, it) => a + Math.round(it.kilos * it.precio_kilo), 0);
+      const total = items.reduce((a, it) => a + it.valor_pagar, 0);
       const abono = tipo === 'credito' && !edita ? readMoney($('#v-abono')) : 0;
       const fcobro = $('#v-cobro').value || null;
       if (tipo === 'credito' && abono > total) return showError(err, 'El abono no puede ser mayor que el total de la venta.');
       if (tipo === 'credito' && total - abono > 0 && !fcobro) return showError(err, 'Escribe la fecha pactada de cobro del saldo, así sabrás quién está atrasado.');
-      const payloadItems = items.map(({ _d, _origenKey, ...r }) => r);
+      const payloadItems = items.map(({ _d, _origenKey, valor_pagar, ...r }) => r);
       await withBusy(f.querySelector('[type=submit]'), async () => {
         try {
           if (clienteId === '__nuevo__') {
