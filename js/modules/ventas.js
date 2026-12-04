@@ -381,9 +381,9 @@ export async function render({ root }) {
               ? `<option value="${esc(presentacionInicial)}" selected>${esc(PRESENT[presentacionInicial] || 'Sin clasificar')}</option>`
               : `<option value="desprezado"${presentacionInicial === 'desprezado' ? ' selected' : ''}>Desprezado</option><option value="entero"${presentacionInicial === 'entero' ? ' selected' : ''}>Entero</option>`}</select></div>
           <div class="campo" data-c="cerdos" hidden><label for="i-cer-${id}">Cerdos</label><input id="i-cer-${id}" data-k="cer" type="number" min="1" step="1" inputmode="numeric" value="${esc(it?.cantidad_cerdos ?? '')}"></div>
-          <div class="campo"><label for="i-valor-\${id}">Valor que pagará el cliente</label><input id="i-valor-\${id}" data-k="valor" type="text" inputmode="numeric" autocomplete="off" placeholder="$ 0"></div>
-          <div class="campo"><label for="i-pre2-\${id}">Precio por kilo</label><input id="i-pre2-\${id}" data-k="precio" type="text" inputmode="numeric" autocomplete="off" placeholder="$ 0"></div>
-          <div class="campo"><label for="i-kg-\${id}">Kilos calculados</label><input id="i-kg-\${id}" data-k="kg" type="text" value="0" readonly aria-readonly="true"></div>
+          <div class="campo"><label for="i-valor-${id}">Valor que pagará el cliente</label><input id="i-valor-${id}" data-k="valor" type="text" inputmode="numeric" autocomplete="off" placeholder="$ 0"></div>
+          <div class="campo"><label for="i-pre2-${id}">Precio por kilo</label><input id="i-pre2-${id}" data-k="precio" type="text" inputmode="numeric" autocomplete="off" placeholder="$ 0"></div>
+          <div class="campo"><label for="i-kg-${id}">Kilos calculados</label><input id="i-kg-${id}" data-k="kg" type="text" value="0" readonly aria-readonly="true"></div>
         </div>
         <div class="item-pie"><span class="item-sub" data-k="sub">$ 0</span>
           <button type="button" class="btn-texto peligro" data-k="quitar">Quitar</button></div>`;
