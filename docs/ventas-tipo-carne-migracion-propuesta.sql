@@ -1,6 +1,6 @@
--- Propuesta de migración: clasificación de cortes en Ventas.
+-- Migración aplicada: clasificación de cortes en Ventas.
 -- Proyecto Supabase: cpowajkkhjyfiyqtutrk
--- Estado: PREPARADA PARA REVISIÓN. NO APLICADA.
+-- Estado: APLICADA en producción el 2026-12-06 y verificada.
 --
 -- Alcance:
 -- 1. Agrega venta_items.tipo_corte (nullable para conservar ventas históricas).
@@ -18,9 +18,15 @@
 -- - En editar_venta se permite NULL para no obligar a reclasificar registros
 --   históricos durante una edición.
 --
--- IMPORTANTE:
--- Revisar este SQL antes de aplicarlo. Esta propuesta no ejecuta cambios en la BD.
--- La aplicación nueva debe desplegarse después de aplicar esta migración.
+-- Registro de aplicación:
+-- - Se verificó la firma real de ambas RPC antes de aplicar.
+-- - Se conservó SECURITY INVOKER, search_path y permisos EXECUTE existentes.
+-- - Tras aplicar, se verificó la columna, CHECK, RLS y permisos de RPC.
+-- - crear_venta y editar_venta: SECURITY INVOKER; anon sin EXECUTE;
+--   authenticated con EXECUTE.
+-- - 20 ítems históricos permanecen NULL (Sin clasificar); no se alteraron datos.
+-- - No se modificaron triggers ni vistas de inventario.
+-- La interfaz aún no está desplegada; fusionar y desplegar requiere autorización.
 
 begin;
 
