@@ -308,7 +308,14 @@ export async function render({ root }) {
         <div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Entendido</button></div></div>`);
       return;
     }
-    const optOrigen = (sel) => opciones.map((c) => `<option value="${esc(c.key)}"${c.key === sel ? ' selected' : ''}>${esc(c.etiqueta)} · quedan ${num(c.disp)} kg</option>`).join('');
+    const optOrigen = (sel) => opciones.map((c) => {
+      const grupo = c.tipo_origen === 'compra_canal'
+        ? opciones.filter((o) => o.tipo_origen === 'compra_canal' && String(o.proveedor || '').trim().toLocaleLowerCase() === String(c.proveedor || '').trim().toLocaleLowerCase())
+        : opciones.filter((o) => o.tipo_origen === 'sacrificio' && String(o.lote_id) === String(c.lote_id));
+      const totalGrupo = grupo.reduce((a, o) => a + Number(o.disp), 0);
+      const nombreGrupo = c.tipo_origen === 'compra_canal' ? 'total del proveedor' : 'total del lote';
+      return `<option value="${esc(c.key)}"${c.key === sel ? ' selected' : ''}>${esc(c.etiqueta)} · este registro ${num(c.disp)} kg · ${nombreGrupo} ${num(totalGrupo)} kg</option>`;
+    }).join('');
 
     const metodoPrev = pagosPrev[0]?.metodo || 'efectivo';
     m.setBody(`<form id="f-venta" novalidate>
