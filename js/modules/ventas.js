@@ -11,6 +11,7 @@ const ESTADO = {
 };
 const METODO = { efectivo: 'Efectivo', transferencia: 'Transferencia' };
 const PRESENT = { entero: 'Entero', desprezado: 'Desprezado', canal_entera: 'Canal entera', media_canal: 'Media canal', cortes: 'Cortes' };
+const TIPOS_CARNE = ['Costilla', 'Lomo', 'Pancetas', 'Paticas', 'Hueso', 'Cabeza', 'Pulpa', 'Lomito fino', 'Chuleta', 'Cachetes', 'Cuello "espinazo"', 'Tóxico', 'Codillo'];
 
 const radiosMetodo = (name = 'metodo') => `
   <fieldset class="segmento campo"><legend>Método de pago</legend>
@@ -170,8 +171,9 @@ export async function render({ root }) {
             ${Number(v.saldo) > 0 ? `<p class="ayuda">Cobro pactado: <strong>${v.fecha_cobro ? fdate(v.fecha_cobro) : 'sin fecha'}</strong>${v.dias_para_cobro != null && v.dias_para_cobro < 0 ? ` · <span class="deuda">atrasada ${-v.dias_para_cobro} días</span>` : ''}</p>` : ''}
             ${v.observacion ? `<p class="ayuda">${esc(v.observacion)}</p>` : ''}
             <h4>Lo que se vendió</h4>
-            <div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Origen</th><th>Presentación</th><th class="der">Cerdos</th><th class="der">Kilos</th><th class="der">Precio/kg</th><th class="der">Subtotal</th></tr></thead>
+            <div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Tipo de carne</th><th>Origen</th><th>Presentación</th><th class="der">Cerdos</th><th class="der">Kilos</th><th class="der">Precio/kg</th><th class="der">Subtotal</th></tr></thead>
               <tbody>${items.map((i) => `<tr>
+                <td data-label="Tipo de carne">${esc(i.tipo_corte || 'Sin clasificar')}</td>
                 <td data-label="Origen">${i.canal_id ? ('Compra en canal · ' + esc(i.compraCanal?.proveedor || 'Proveedor') + ' · ' + fdate(i.compraCanal?.fecha)) : (esc(nombreLote(i.sacrificios?.lote_id)) + ' · sacrificio ' + fdate(i.sacrificios?.fecha))}</td>
                 <td data-label="Presentación">${PRESENT[i.presentacion]}</td>
                 <td data-label="Cerdos" class="der">${i.cantidad_cerdos ?? '—'}</td>
@@ -306,7 +308,14 @@ export async function render({ root }) {
         <div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Entendido</button></div></div>`);
       return;
     }
-    const optOrigen = (sel) => opciones.map((c) => `<option value="${esc(c.key)}"${c.key === sel ? ' selected' : ''}>${esc(c.etiqueta)} · quedan ${num(c.disp)} kg</option>`).join('');
+    const optOrigen = (sel) => opciones.map((c) => {
+      const grupo = c.tipo_origen === 'compra_canal'
+        ? opciones.filter((o) => o.tipo_origen === 'compra_canal' && String(o.proveedor || '').trim().toLocaleLowerCase() === String(c.proveedor || '').trim().toLocaleLowerCase())
+        : opciones.filter((o) => o.tipo_origen === 'sacrificio' && String(o.lote_id) === String(c.lote_id));
+      const totalGrupo = grupo.reduce((a, o) => a + Number(o.disp), 0);
+      const nombreGrupo = c.tipo_origen === 'compra_canal' ? 'total del proveedor' : 'total del lote';
+      return `<option value="${esc(c.key)}"${c.key === sel ? ' selected' : ''}>${esc(c.etiqueta)} · este registro ${num(c.disp)} kg · ${nombreGrupo} ${num(totalGrupo)} kg</option>`;
+    }).join('');
 
     const metodoPrev = pagosPrev[0]?.metodo || 'efectivo';
     m.setBody(`<form id="f-venta" novalidate>
@@ -373,8 +382,10 @@ export async function render({ root }) {
       const esCompraCanal = origenInicial.tipo_origen === 'compra_canal';
       const div = document.createElement('div');
       div.className = 'item-venta';
+      div.dataset.existente = it ? '1' : '0';
       div.innerHTML = `
         <div class="rejilla">
+          <div class="campo"><label for="i-tipo-${id}">Tipo de carne</label><select id="i-tipo-${id}" data-k="tipo_corte"><option value="">Elige el tipo de carne…</option>${TIPOS_CARNE.map((tipo) => `<option value="${esc(tipo)}"${it?.tipo_corte === tipo ? ' selected' : ''}>${esc(tipo)}</option>`).join('')}</select></div>
           <div class="campo"><label for="i-sac-${id}">Origen de la carne</label><select id="i-sac-${id}" data-k="origen">${optOrigen(sel)}</select></div>
           <div class="campo"><label for="i-pre-${id}">Presentación</label>
             <select id="i-pre-${id}" data-k="pre">${esCompraCanal
@@ -419,7 +430,7 @@ export async function render({ root }) {
         ? (origen.presentacion || g('pre').value || 'desprezado') : g('pre').value;
       return { sacrificio_id: origen.tipo_origen === 'sacrificio' ? origen.sacrificio_id : null,
         canal_id: origen.tipo_origen === 'compra_canal' ? origen.canal_id : null,
-        _origenKey: origen.key, presentacion: pre,
+        _origenKey: origen.key, tipo_corte: g('tipo_corte').value || null, presentacion: pre,
         cantidad_cerdos: pre === 'entero' ? Number(g('cer').value || 0) : null,
         valor_pagar: readMoney(g('valor')), precio_kilo: readMoney(g('precio')),
         kilos: readMoney(g('precio')) > 0 ? readMoney(g('valor')) / readMoney(g('precio')) : 0, _d: d };
@@ -489,20 +500,66 @@ export async function render({ root }) {
       const items = leerItems();
       for (const [i, it] of items.entries()) {
         const x = items.length > 1 ? ` (corte ${i + 1})` : '';
+        const filaDom = itemsEl.children[i];
+        if (!it.tipo_corte && filaDom?.dataset.existente !== '1') return showError(err, `Selecciona el tipo de carne${x}.`);
         if (!(it.valor_pagar > 0)) return showError(err, `Escribe el valor que pagará el cliente${x}.`);
         if (!(it.precio_kilo > 0)) return showError(err, `Escribe el precio por kilo${x}.`);
         if (!(it.kilos > 0)) return showError(err, `No se pudieron calcular los kilos. Revisa el valor y el precio por kilo${x}.`);
         if (it.presentacion === 'entero' && !(it.cantidad_cerdos > 0)) return showError(err, `Escribe cuántos cerdos son${x}.`);
-        const disp = opciones.find((o) => o.key === it._origenKey)?.disp ?? 0;
-        const mismos = items.filter((o) => o._origenKey === it._origenKey).reduce((a, o) => a + o.kilos, 0);
-        if (mismos > disp + 0.001) return showError(err, `De ese origen solo quedan ${num(disp)} kg disponibles${x}.`);
       }
       const total = items.reduce((a, it) => a + it.valor_pagar, 0);
       const abono = tipo === 'credito' && !edita ? readMoney($('#v-abono')) : 0;
       const fcobro = $('#v-cobro').value || null;
       if (tipo === 'credito' && abono > total) return showError(err, 'El abono no puede ser mayor que el total de la venta.');
       if (tipo === 'credito' && total - abono > 0 && !fcobro) return showError(err, 'Escribe la fecha pactada de cobro del saldo, así sabrás quién está atrasado.');
-      const payloadItems = items.map(({ _d, _origenKey, valor_pagar, ...r }) => r);
+      // Distribuye cada renglón entre registros disponibles, conservando un ítem por origen.
+      // Primero agrupa por proveedor (compras en canal) o por lote (sacrificios); si no alcanza,
+      // completa con los demás orígenes disponibles, siempre por fecha más antigua.
+      const restante = new Map(opciones.map((o) => [o.key, Number(o.disp)]));
+      const payloadItems = [];
+      const distribuciones = [];
+      for (const [i, it] of items.entries()) {
+        const elegido = opciones.find((o) => o.key === it._origenKey);
+        if (!elegido) return showError(err, `Selecciona un origen válido para el corte ${i + 1}.`);
+        const fechaAsc = (a, b) => String(a.fecha || '').localeCompare(String(b.fecha || '')) || String(a.key).localeCompare(String(b.key));
+        const mismoGrupo = elegido.tipo_origen === 'compra_canal'
+          ? opciones.filter((o) => o.tipo_origen === 'compra_canal' && String(o.proveedor || '').trim().toLocaleLowerCase() === String(elegido.proveedor || '').trim().toLocaleLowerCase())
+          : opciones.filter((o) => o.tipo_origen === 'sacrificio' && String(o.lote_id) === String(elegido.lote_id));
+        const otros = opciones.filter((o) => !mismoGrupo.some((g) => g.key === o.key));
+        const ordenados = [...mismoGrupo].sort(fechaAsc).concat([...otros].sort(fechaAsc));
+        let faltan = it.kilos;
+        const asignados = [];
+        for (const origen of ordenados) {
+          const disponible = Math.max(0, Number(restante.get(origen.key) || 0));
+          if (disponible <= 0.0001 || faltan <= 0.0001) continue;
+          const kg = Math.min(disponible, faltan);
+          const presentacion = origen.tipo_origen === 'compra_canal'
+            ? (origen.presentacion || it.presentacion || 'desprezado')
+            : (origen.key === it._origenKey ? it.presentacion : 'desprezado');
+          payloadItems.push({
+            sacrificio_id: origen.tipo_origen === 'sacrificio' ? origen.sacrificio_id : null,
+            canal_id: origen.tipo_origen === 'compra_canal' ? origen.canal_id : null,
+            presentacion,
+            cantidad_cerdos: presentacion === 'entero' && origen.key === it._origenKey ? it.cantidad_cerdos : null,
+            kilos: kg,
+            precio_kilo: it.precio_kilo,
+            tipo_corte: it.tipo_corte,
+          });
+          restante.set(origen.key, disponible - kg);
+          faltan -= kg;
+          asignados.push({ origen, kilos: kg });
+        }
+        if (faltan > 0.001) {
+          const totalDisponible = opciones.reduce((a, o) => a + Math.max(0, Number(restante.get(o.key) || 0)), 0);
+          return showError(err, `No hay suficiente inventario para ${num(it.kilos)} kg de ${it.tipo_corte || 'carne'}. Faltan ${num(faltan)} kg; disponibles en los demás registros: ${num(totalDisponible)} kg.`);
+        }
+        if (asignados.length > 1) distribuciones.push({ tipo: it.tipo_corte || `Corte ${i + 1}`, asignados });
+      }
+      if (distribuciones.length) {
+        const detalle = distribuciones.map((d) => `<p><strong>${esc(d.tipo)}</strong><br>${d.asignados.map((a) => `${esc(a.origen.etiqueta)}: <strong>${num(a.kilos)} kg</strong>`).join('<br>')}</p>`).join('');
+        const ok = await confirmar({ titulo: 'Completar la venta con varios registros', texto: `Para completar los kilos solicitados se utilizarán estos registros, conservando cada compra y sacrificio por separado:<div class="ayuda">${detalle}</div>`, boton: 'Usar esta distribución' });
+        if (!ok) return;
+      }
       await withBusy(f.querySelector('[type=submit]'), async () => {
         try {
           if (clienteId === '__nuevo__') {
