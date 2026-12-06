@@ -11,7 +11,7 @@ const ESTADO = {
 };
 const METODO = { efectivo: 'Efectivo', transferencia: 'Transferencia' };
 const PRESENT = { entero: 'Entero', desprezado: 'Desprezado', canal_entera: 'Canal entera', media_canal: 'Media canal', cortes: 'Cortes' };
-const TIPOS_CARNE = ['Costilla', 'Lomo', 'Pancetas', 'Paticas', 'Hueso', 'Cabeza', 'Pulpa', 'Lomito fino', 'Chuleta', 'Cachetes', 'Cuello "espinazo"', 'Tóxico', 'Codillo'];
+const TIPOS_CARNE = ['Costilla', 'Lomo', 'Pancetas', 'Paticas', 'Hueso', 'Cabeza', 'Pulpa', 'Lomito fino', 'Chuleta', 'Cachetes', 'Cuello "espinazo"', 'Tóxico', 'Codillo', 'Pernil'];
 
 const radiosMetodo = (name = 'metodo') => `
   <fieldset class="segmento campo"><legend>Método de pago</legend>
