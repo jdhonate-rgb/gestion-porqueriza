@@ -260,29 +260,37 @@ export async function render({ root }) {
     const m = modal({ title: edita ? 'Editar venta' : 'Nueva venta', html: loading(), wide: true });
     let clientes; let canal; let canalComprado; let comprasCanalTipo = {}; let cartera; let itemsPrev = []; let pagosPrev = [];
     try {
-      [clientes, canal, canalComprado, cartera] = await Promise.all([
+      // Todo en una sola tanda (antes eran 3 pasos encadenados): menos esperas al abrir el formulario
+      const tiposP = q(db.from('compras_canal').select('id,tipo_producto')).then((r) => ({ r }), (e) => ({ e }));
+      const previoP = edita
+        ? Promise.all([
+          q(db.from('venta_items').select('*').eq('venta_id', venta.venta_id).order('id')),
+          q(db.from('pagos_venta').select('metodo').eq('venta_id', venta.venta_id)),
+        ])
+        : Promise.resolve([[], []]);
+      let tiposRes; let previo;
+      [clientes, canal, canalComprado, cartera, tiposRes, previo] = await Promise.all([
         q(db.from('clientes').select('id,nombre,telefono').eq('activo', true).order('nombre')),
         q(db.from('v_canal_disponible').select('*').order('fecha', { ascending: false })),
         q(db.from('v_canal_comercial_disponible').select('*').order('fecha', { ascending: false })),
         q(db.from('v_cartera_clientes').select('cliente_id,saldo_total,dias_deuda_mas_antigua')),
+        tiposP,
+        previoP,
       ]);
+      [itemsPrev, pagosPrev] = previo;
       const comprasIds = [...new Set(canalComprado.map((c) => c.compra_id).filter(Boolean))];
       if (comprasIds.length) {
-        try {
-          const compras = await q(db.from('compras_canal').select('id,tipo_producto').in('id', comprasIds));
-          comprasCanalTipo = Object.fromEntries(compras.map((c) => [c.id, c.tipo_producto]));
-        } catch (e) {
+        if (tiposRes.e) {
+          const e = tiposRes.e;
           // La columna llega con la migración de clasificación de compras en canal.
           // Si aún no existe, Ventas debe seguir abriendo y usar la presentación histórica.
           const faltaTipoProducto = ['42703', 'PGRST204'].includes(e?.code)
             || (/tipo_producto/i.test(e?.message || '') && /(column|schema cache|does not exist|no existe)/i.test(e?.message || ''));
           if (!faltaTipoProducto) throw e;
           console.warn('Compras en canal aún no tienen tipo_producto; se conserva la presentación histórica hasta aplicar su migración.');
+        } else {
+          comprasCanalTipo = Object.fromEntries(tiposRes.r.filter((c) => comprasIds.includes(c.id)).map((c) => [c.id, c.tipo_producto]));
         }
-      }
-      if (edita) {
-        itemsPrev = await q(db.from('venta_items').select('*').eq('venta_id', venta.venta_id).order('id'));
-        pagosPrev = await q(db.from('pagos_venta').select('metodo').eq('venta_id', venta.venta_id));
       }
     } catch (e) { m.setBody(errorHtml(e)); return; }
     const lotes = await getLotes();

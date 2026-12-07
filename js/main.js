@@ -210,6 +210,7 @@ async function arrancar(session) {
   if (!uid) { perfil = null; pantallaLogin(); return; }
 
   app.innerHTML = '<p class="cargando" role="status">Cargando…</p>';
+  cargarModulo('inicio').catch(() => {});   // se descarga en paralelo con la consulta del perfil
   try {
     perfil = await q(db.from('perfiles').select('nombre,rol,activo').eq('id', uid).maybeSingle());
     document.body.dataset.rol = perfil?.rol || '';
