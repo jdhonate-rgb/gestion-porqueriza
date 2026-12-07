@@ -28,6 +28,19 @@ jobs:
           const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
           EOF
 
+      - name: Acelerar la primera conexión con Supabase (preconnect)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          url = os.environ.get('SUPABASE_URL', '').strip()
+          if re.fullmatch(r'https://[A-Za-z0-9.-]+\.supabase\.co', url):
+              p = open('index.html', encoding='utf-8').read()
+              p = p.replace('<!--PRECONNECT_SUPABASE-->', '<link rel="preconnect" href="%s" crossorigin>' % url)
+              open('index.html', 'w', encoding='utf-8').write(p)
+          PY
+
       - name: Configurar Pages
         uses: actions/configure-pages@v5
 

@@ -41,10 +41,11 @@ export async function render({ root }) {
         q(db.from('v_canal_comercial_disponible').select('*').order('fecha', { ascending: false }).order('canal_id')),
         q(db.from('pagos_compra_canal').select('*').order('fecha', { ascending: false }).order('created_at', { ascending: false })),
         q(db.from('movimientos_canal').select('*').order('fecha', { ascending: false }).order('created_at', { ascending: false })),
+        q(db.from('compras_canal').select('id,tipo_producto')),
       ]);
       if (id !== carga) return;
       compras = r[0] || []; canales = r[1] || []; pagos = r[2] || []; movimientos = r[3] || [];
-      const tipos = await q(db.from('compras_canal').select('id,tipo_producto'));
+      const tipos = r[4] || [];
       const map = new Map(tipos.map(x => [x.id, x.tipo_producto]));
       compras.forEach(c => { c.tipo_producto = map.get(c.compra_id) ?? null; });
       pagos.forEach(p => { p.compra = compras.find(c => c.compra_id === p.compra_id); });

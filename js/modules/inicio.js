@@ -9,9 +9,9 @@ function saludo() {
 const fila = (etiqueta, valor, extra = '') => `<div><dt>${esc(etiqueta)}</dt><dd class="${extra}">${valor}</dd></div>`;
 
 export async function render({ root, perfil }) {
-  const d = await q(db.from('v_dashboard_granja').select('*').single());
   const opc = async (b) => { try { return await q(b); } catch { return null; } };
-  const [ruta, cuentas, alertas] = await Promise.all([
+  const [d, ruta, cuentas, alertas] = await Promise.all([
+    q(db.from('v_dashboard_granja').select('*').single()),
     opc(db.from('v_ruta_cobro').select('saldo_total,fecha_pactada')),
     perfil.rol === 'dueno' ? opc(db.from('v_saldo_cuentas').select('nombre,saldo,tiene_saldo_inicial')) : null,
     opc(db.from('v_alerta_stock_alimento').select('alimento,cantidad,unidad,dias_restantes').order('dias_restantes')),
