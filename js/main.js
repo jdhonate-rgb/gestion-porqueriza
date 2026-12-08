@@ -39,6 +39,25 @@ const MARCA = `<svg viewBox="0 0 64 64" aria-hidden="true">
 
 const ICONO_MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
 
+const P = (d) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+const ICO_NAV = {
+  inicio: P('<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>'),
+  lotes: P('<path d="M3 11l9-7 9 7v9H3z"/><path d="M9 20v-6h6v6"/>'),
+  'compras-cerdos': P('<path d="M5 10c0-3 3-5 7-5s7 2 7 5v4c0 2-2 4-4 4H9c-2 0-4-2-4-4z"/><path d="M9 11h.01M15 11h.01M10 15h4"/>'),
+  'compra-canal': P('<path d="M4 7h16l-1.5 12h-13z"/><path d="M9 7a3 3 0 016 0"/>'),
+  alimentos: P('<path d="M6 8h12l1 12H5z"/><path d="M9 8l1-4h4l1 4"/>'),
+  bodega: P('<path d="M3 9l9-5 9 5v11H3z"/><path d="M8 20v-7h8v7M8 16h8"/>'),
+  bajas: P('<path d="M12 3l9 16H3z"/><path d="M12 10v4M12 17h.01"/>'),
+  sacrificio: P('<path d="M5 20L19 6M14 4l6 6"/><path d="M4 14l6 6"/>'),
+  ventas: P('<path d="M4 19V9m6 10V5m6 14v-7m4 7H3"/>'),
+  'ruta-cobro': P('<path d="M12 21s7-6 7-11a7 7 0 10-14 0c0 5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+  cuentas: P('<path d="M3 10l9-6 9 6M5 10v8m4-8v8m6-8v8m4-8v8M3 20h18"/>'),
+  gastos: P('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h3"/>'),
+  granja: P('<path d="M4 21V10l8-6 8 6v11"/><path d="M10 21v-6h4v6"/>'),
+  liquidacion: P('<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h7M9 8h3"/>'),
+  reportes: P('<path d="M4 20V4"/><path d="M4 20h16"/><path d="M8 16l4-5 3 3 5-7"/>'),
+};
+
 /* Menú. Los módulos sin "mod" todavía no están construidos: se ven, pero abren una pantalla informativa. */
 const NAV = [
   { id: 'inicio', titulo: 'Inicio', mod: 'inicio' },
@@ -132,7 +151,7 @@ const ETIQUETA_ROL = { dueno: 'Dueño', auxiliar: 'Auxiliar' };
 
 function montarShell() {
   const enlace = (i) => `<li><a href="#/${i.id}" data-id="${i.id}"${i.mod ? '' : ' class="pronto"'}>
-      <span>${esc(i.titulo)}</span>${i.mod ? '' : '<span class="etq-pronto">Pronto</span>'}</a></li>`;
+      ${ICO_NAV[i.id] || ''}<span>${esc(i.titulo)}</span>${i.mod ? '' : '<span class="etq-pronto">Pronto</span>'}</a></li>`;
   const menu = NAV.map((n) => {
     if (!n.items) return puede(n) ? `<ul>${enlace(n)}</ul>` : '';
     const items = n.items.filter(puede);
