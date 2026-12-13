@@ -362,7 +362,7 @@ export async function render({ root }) {
           <div class="campo"><label for="v-cobro">Fecha pactada de cobro del saldo</label><input id="v-cobro" type="date" value="${esc(edita && venta.fecha_cobro ? venta.fecha_cobro : '')}"></div>
         </div>
         ${atajosFecha('v-cobro')}
-        <div id="v-metodo-abono">${edita ? '' : radiosMetodo('v-metodo2')}</div>
+        <div id="v-metodo-abono">${edita ? '' : `<div class="campo"><label for="v-fecha-abono">Fecha del abono</label><input id="v-fecha-abono" type="date" value="${today()}"></div>${radiosMetodo('v-metodo2')}`}</div>
         <p class="ayuda" id="v-saldo-txt"></p>
       </div>
       <div class="campo"><label for="v-obs">Observación (opcional)</label><textarea id="v-obs" rows="2">${esc(edita ? venta.observacion || '' : '')}</textarea></div>
@@ -481,6 +481,11 @@ export async function render({ root }) {
     $('#v-mas').addEventListener('click', () => filaItem());
     f.querySelectorAll('input[name=v-tipo]').forEach((r) => r.addEventListener('change', recalc));
     $('#v-abono').addEventListener('input', recalc);
+    const fAb = $('#v-fecha-abono');
+    if (fAb) {
+      fAb.addEventListener('input', () => { fAb.dataset.manual = '1'; });
+      $('#v-fecha').addEventListener('input', () => { if (!fAb.dataset.manual) fAb.value = $('#v-fecha').value; });
+    }
     if (edita) f.querySelector(`input[name=v-metodo][value=${metodoPrev}]`)?.click();
 
     /* cliente nuevo y aviso de cartera */
@@ -586,6 +591,7 @@ export async function render({ root }) {
               p_metodo: tipo === 'contado' ? f.querySelector('input[name=v-metodo]:checked').value
                 : (abono > 0 ? f.querySelector('input[name=v-metodo2]:checked').value : null),
               p_observacion: obs, p_fecha_cobro: tipo === 'credito' ? fcobro : null, p_abono: abono,
+              p_fecha_abono: abono > 0 ? ($('#v-fecha-abono').value || $('#v-fecha').value) : null,
             }));
           }
           m.close(); toast(edita ? 'Venta actualizada' : 'Venta guardada');
