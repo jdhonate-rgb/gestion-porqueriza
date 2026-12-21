@@ -258,7 +258,7 @@ form { display: grid; gap: 1rem; }
 }
 
 /* Las listas anchas pasan a tarjetas cuando no caben; las tablas pequeñas (pagos) cuando quedan muy angostas */
-@container (max-width: 879px) {
+@container (max-width: 759px) {
   .tabla.ancha thead { position: absolute; left: -9999px; }
   .tabla.ancha, .tabla.ancha tbody, .tabla.ancha tr, .tabla.ancha td { display: block; }
   .tabla.ancha tr { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem 1rem; padding: .95rem .25rem; border-bottom: 1px solid var(--linea); }
@@ -543,7 +543,7 @@ button, .btn, .btn-texto { overflow-wrap: anywhere; }
 
 /* Las demás tablas de los módulos también se reorganizan en fichas
    cuando el ancho de su contenedor no permite leerlas completas. */
-@container (max-width: 1050px) {
+@container (max-width: 839px) {
   .tabla-wrap > .tabla:not(.canal-tabla) { min-width: 0 !important; width: 100%; }
   .tabla-wrap > .tabla:not(.canal-tabla) thead { position: absolute; left: -9999px; }
   .tabla-wrap > .tabla:not(.canal-tabla),
