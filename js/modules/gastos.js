@@ -3,6 +3,7 @@ import {
   db, q, money, fdate, today, esc, errMsg, toast, modal, errorHtml, loading,
   bindMoney, readMoney, setMoney, withBusy, showError, getLotes, confirmar,
 } from '../lib.js';
+import { rangoRapido, filtroFechasHtml, enRango, descargarCSV } from '../filtros.js';
 
 const PAGE_SIZE = 200;
 
@@ -16,7 +17,7 @@ const TIPOS = {
 const METODO = { efectivo: 'Efectivo', transferencia: 'Transferencia' };
 
 export async function render({ root }) {
-  const st = { filas: [], lotes: [], tipo: '', lote: '', mes: '', offset: 0, hasMore: false };
+  const st = { filas: [], lotes: [], tipo: '', lote: '', mes: '', buscar: '', desde: '', hasta: '', offset: 0, hasMore: false };
   let carga = 0;
   root.innerHTML = `
     <header class="page-head">
@@ -40,7 +41,15 @@ export async function render({ root }) {
   panel.addEventListener('change', (e) => {
     if (e.target.id === 'f-tipo') { st.tipo = e.target.value; pintarLista(); }
     if (e.target.id === 'f-lote') { st.lote = e.target.value; pintarLista(); }
-    if (e.target.id === 'f-mes') { st.mes = e.target.value; pintarLista(); }
+    if (e.target.id === 'f-mes') { st.mes = e.target.value; if (st.mes) { st.desde = ''; st.hasta = ''; } pintar(); }
+    if (e.target.id === 'f-desde' || e.target.id === 'f-hasta') { st.desde = panel.querySelector('#f-desde').value; st.hasta = panel.querySelector('#f-hasta').value; st.mes = ''; pintar(); }
+  });
+  panel.addEventListener('input', (e) => { if (e.target.id === 'f-buscar') { st.buscar = e.target.value; pintarLista(); } });
+  panel.addEventListener('click', (e) => {
+    const r = e.target.closest('[data-rapido]');
+    if (r) { Object.assign(st, rangoRapido(r.dataset.rapido), { mes: '' }); pintar(); return; }
+    if (e.target.closest('[data-limpiar]')) { Object.assign(st, { tipo: '', lote: '', mes: '', buscar: '', desde: '', hasta: '' }); pintar(); return; }
+    if (e.target.closest('[data-excel]')) exportar();
   });
 
   async function cargar() {
@@ -85,15 +94,34 @@ export async function render({ root }) {
           ${st.lotes.map((l) => `<option value="${l.id}"${st.lote === String(l.id) ? ' selected' : ''}>${esc(l.nombre)}</option>`).join('')}</select></div>
         <div class="campo"><label for="f-mes">Mes</label><select id="f-mes"><option value="">Todo el tiempo</option>
           ${meses.map((ym) => `<option value="${ym}"${st.mes === ym ? ' selected' : ''}>${esc(mesTxt(ym))}</option>`).join('')}</select></div>
+        <div class="campo"><label for="f-buscar">Buscar en la nota</label><input id="f-buscar" type="search" placeholder="Ej: gasolina, vacuna" value="${esc(st.buscar)}" autocomplete="off"></div>
+        ${filtroFechasHtml(st)}
+        <div class="acciones-filtro"><button type="button" class="btn btn-suave btn-chico" data-limpiar>Limpiar filtros</button>
+          <button type="button" class="btn btn-suave btn-chico" data-excel>Descargar Excel</button></div>
       </div>
       <div id="lista"></div>`;
     pintarLista();
   }
 
+  function filtradas() {
+    const b = st.buscar.trim().toLowerCase();
+    return st.filas.filter((g) => (!st.tipo || g.tipo === st.tipo) && (!st.lote || String(g.lote_id) === st.lote)
+      && (!st.mes || String(g.fecha).startsWith(st.mes)) && enRango(g.fecha, st)
+      && (!b || `${g.observacion || ''} ${TIPOS[g.tipo] || ''}`.toLowerCase().includes(b)));
+  }
+  function exportar() {
+    const f = filtradas();
+    if (!f.length) { toast('No hay gastos con esos filtros para descargar', 'mal'); return; }
+    descargarCSV('gastos', [
+      { t: 'Fecha', v: (g) => g.fecha }, { t: 'Tipo', v: (g) => TIPOS[g.tipo] }, { t: 'Lote', v: (g) => nLote(g.lote_id) },
+      { t: 'Pago', v: (g) => (g.metodo ? METODO[g.metodo] : '') }, { t: 'Valor', v: (g) => Number(g.valor) }, { t: 'Nota', v: (g) => g.observacion || '' },
+    ], f);
+  }
+
   function pintarLista() {
     const cont = panel.querySelector('#lista');
     if (!cont) return;
-    const f = st.filas.filter((g) => (!st.tipo || g.tipo === st.tipo) && (!st.lote || String(g.lote_id) === st.lote) && (!st.mes || String(g.fecha).startsWith(st.mes)));
+    const f = filtradas();
     if (!f.length) { cont.innerHTML = '<div class="vacio"><p>No hay gastos con esos filtros en los registros cargados.</p></div>' + paginacionHtml(); return; }
     const total = f.reduce((a, g) => a + Number(g.valor), 0);
     const porTipo = Object.keys(TIPOS).map((k) => [k, f.filter((g) => g.tipo === k).reduce((a, g) => a + Number(g.valor), 0)]).filter(([, v]) => v > 0);

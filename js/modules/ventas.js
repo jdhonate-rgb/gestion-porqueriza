@@ -3,6 +3,7 @@ import {
   db, q, money, num, fdate, today, addDays, esc, errMsg, toast, modal, errorHtml, loading,
   bindMoney, readMoney, setMoney, withBusy, showError, getLotes, confirmar,
 } from '../lib.js';
+import { rangoRapido, filtroFechasHtml, enRango, descargarCSV } from '../filtros.js';
 
 const ESTADO = {
   pendiente: { txt: 'Sin pago', cls: 'chip-rojo' },
@@ -32,7 +33,7 @@ function enlazarAtajos(el) {
 }
 
 export async function render({ root }) {
-  const st = { ventas: [], buscar: '', estado: '', mes: '' };
+  const st = { ventas: [], buscar: '', estado: '', mes: '', desde: '', hasta: '' };
   let carga = 0;
 
   root.innerHTML = `
@@ -57,7 +58,14 @@ export async function render({ root }) {
   });
   panel.addEventListener('change', (e) => {
     if (e.target.id === 'f-estado') { st.estado = e.target.value; pintarLista(); }
-    if (e.target.id === 'f-mes') { st.mes = e.target.value; pintarLista(); }
+    if (e.target.id === 'f-mes') { st.mes = e.target.value; if (st.mes) { st.desde = ''; st.hasta = ''; } pintar(); }
+    if (e.target.id === 'f-desde' || e.target.id === 'f-hasta') { st.desde = panel.querySelector('#f-desde').value; st.hasta = panel.querySelector('#f-hasta').value; st.mes = ''; pintar(); }
+  });
+  panel.addEventListener('click', (e) => {
+    const r = e.target.closest('[data-rapido]');
+    if (r) { Object.assign(st, rangoRapido(r.dataset.rapido), { mes: '' }); pintar(); return; }
+    if (e.target.closest('[data-limpiar]')) { Object.assign(st, { buscar: '', estado: '', mes: '', desde: '', hasta: '' }); pintar(); return; }
+    if (e.target.closest('[data-excel]')) exportar();
   });
 
   async function cargar() {
@@ -91,18 +99,37 @@ export async function render({ root }) {
             <option value="pagada"${st.estado === 'pagada' ? ' selected' : ''}>Pagadas</option></select></div>
         <div class="campo"><label for="f-mes">Mes</label>
           <select id="f-mes"><option value="">Todo el tiempo</option>${meses.map((ym) => `<option value="${ym}"${st.mes === ym ? ' selected' : ''}>${esc(mesTxt(ym))}</option>`).join('')}</select></div>
+        ${filtroFechasHtml(st)}
+        <div class="acciones-filtro"><button type="button" class="btn btn-suave btn-chico" data-limpiar>Limpiar filtros</button>
+          <button type="button" class="btn btn-suave btn-chico" data-excel>Descargar Excel</button></div>
       </div>
       <div id="lista"></div>`;
     pintarLista();
+  }
+
+  function filtradas() {
+    const b = st.buscar.trim().toLowerCase();
+    return st.ventas.filter((v) => (!b || v.cliente.toLowerCase().includes(b))
+      && (!st.estado || (st.estado === 'debe' ? Number(v.saldo) > 0 : v.estado === st.estado))
+      && (!st.mes || String(v.fecha).startsWith(st.mes)) && enRango(v.fecha, st));
+  }
+  function exportar() {
+    const f = filtradas();
+    if (!f.length) { toast('No hay ventas con esos filtros para descargar', 'mal'); return; }
+    descargarCSV('ventas', [
+      { t: 'Fecha', v: (v) => v.fecha }, { t: 'Cliente', v: (v) => v.cliente },
+      { t: 'Tipo', v: (v) => (v.tipo_venta === 'contado' ? 'De contado' : 'A crédito') },
+      { t: 'Kilos', v: (v) => Number(v.kilos) }, { t: 'Total', v: (v) => Number(v.total) },
+      { t: 'Pagado', v: (v) => Number(v.pagado) }, { t: 'Saldo', v: (v) => Number(v.saldo) },
+      { t: 'Estado', v: (v) => (ESTADO[v.estado] || ESTADO.pendiente).txt },
+    ], f);
   }
 
   function pintarLista() {
     const cont = panel.querySelector('#lista');
     if (!cont) return;
     const b = st.buscar.trim().toLowerCase();
-    const f = st.ventas.filter((v) => (!b || v.cliente.toLowerCase().includes(b))
-      && (!st.estado || (st.estado === 'debe' ? Number(v.saldo) > 0 : v.estado === st.estado))
-      && (!st.mes || String(v.fecha).startsWith(st.mes)));
+    const f = filtradas();
     if (!f.length) { cont.innerHTML = '<div class="vacio"><p>No hay ventas con esos filtros.</p></div>'; return; }
     const suma = (k) => f.reduce((a, v) => a + Number(v[k]), 0);
     cont.innerHTML = `
