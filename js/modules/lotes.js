@@ -73,6 +73,8 @@ async function abrirDetalleLote(lote, esLoteCerdas = false) {
       movimientos.length ? q(db.from('alimentos').select('id,nombre,unidad').in('id', [...new Set(movimientos.map(x => x.alimento_id))])) : [],
       sacrificioIds.length ? q(db.from('venta_items').select('id,venta_id,sacrificio_id,presentacion,cantidad_cerdos,kilos,subtotal').in('sacrificio_id', sacrificioIds)) : []
     ]);
+    const partes = await q(db.from('v_venta_lote').select('venta_id,kilos,subtotal').eq('lote_id', id));
+    const detalleVentas = partes.length ? await q(db.from('v_ventas_detalle').select('venta_id,fecha,cliente,tipo_venta,total,pagado,saldo,estado,fecha_cobro').in('venta_id', partes.map((x) => x.venta_id))) : [];
     const ventaIds = [...new Set(items.map(x => x.venta_id))];
     const ventas = ventaIds.length ? await q(db.from('ventas').select('id,fecha,tipo_venta,total').in('id', ventaIds)) : [];
     const suma = (arr, campo) => arr.reduce((s, x) => s + Number(x[campo] || 0), 0);
@@ -119,24 +121,41 @@ async function abrirDetalleLote(lote, esLoteCerdas = false) {
     const porCobrar = clientes.reduce((t, c) => t + Number(c.saldo || 0), 0);
     const pct = totalInvertido > 0 ? Math.min(100, Math.round((totalIngresos / totalInvertido) * 100)) : 0;
     const porAnimal = Number(lote.ingresados) > 0 ? totalInvertido / Number(lote.ingresados) : 0;
-    const kpi = (t, v, cls) => '<div' + (cls ? ' class="' + cls + '"' : '') + '><span>' + t + '</span><strong>' + v + '</strong></div>';
+    const kpi = (t, v, cls, ir) => '<div' + (cls || ir ? ' class="' + (cls || '') + (ir ? ' kpi-link' : '') + '"' : '') + (ir ? ' role="button" tabindex="0" data-ir="' + ir + '" title="Ver el detalle de estas ventas"' : '') + '><span>' + t + '</span><strong>' + v + '</strong>' + (ir ? '<em>Ver detalle ›</em>' : '') + '</div>';
     const barra = (v, total, cls) => '<div class="lote-recup-barra ' + (cls || '') + '"><span style="width:' + (total > 0 ? Math.max(2, Math.round((v / total) * 100)) : 0) + '%"></span></div>';
     const resumenTab =
       (esLoteCerdas ? '<section class="detalle-lote-reproduccion"><div class="detalle-lote-repro-cab"><div><h3>Manejo reproductivo</h3><p>Control de kits de semen, inseminaciones y seguimiento de las seis cerdas.</p></div></div><div id="repro-lote7-detalle"></div></section>' : '') +
       '<div class="detalle-lote-resumen">' +
       kpi('Animales actuales', num(lote.en_lote)) + kpi('Han entrado', num(lote.ingresados)) +
-      kpi('Total invertido', money(totalInvertido), 'destacado') + kpi('Vendido', money(totalIngresos)) +
+      kpi('Total invertido', money(totalInvertido), 'destacado') + kpi('Vendido', money(totalIngresos), '', 'ventas') +
       kpi('Por cobrar de este lote', money(porCobrar)) + kpi('Costo por animal', money(porAnimal)) + '</div>' +
       '<section class="detalle-lote-seccion"><h3>¿Cuánto se ha recuperado?</h3>' + barra(totalIngresos, totalInvertido) +
       '<p class="detalle-lote-nota">' + (totalInvertido > 0 ? 'Con las ventas hechas hasta hoy se ha recuperado el ' + pct + '% de lo invertido. El lote aún tiene animales o carne por vender, por eso no es una pérdida.' : 'Todavía no hay inversión registrada para este lote.') + '</p></section>' +
       (Number(canal.kilos_canal) > 0 ? '<section class="detalle-lote-seccion"><h3>Carne de los sacrificios</h3><div class="detalle-lote-resumen">' +
-        kpi('Kilos de canal', num(canal.kilos_canal) + ' kg') + kpi('Kilos vendidos', num(canal.kilos_vendidos) + ' kg') + kpi('Kilos disponibles', num(canal.kilos_disponibles) + ' kg', 'destacado') + '</div></section>' : '');
+        kpi('Kilos de canal', num(canal.kilos_canal) + ' kg') + kpi('Kilos vendidos', num(canal.kilos_vendidos) + ' kg', '', 'ventas') + kpi('Kilos disponibles', num(canal.kilos_disponibles) + ' kg', 'destacado') + '</div></section>' : '');
     const clientesTab = clientes.length
       ? '<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Cliente</th><th class="der">Ventas</th><th class="der">Kilos</th><th class="der">Valor</th><th class="der">Pagado</th><th class="der">Saldo</th></tr></thead><tbody>' +
         clientes.map((c) => '<tr><td data-label="Cliente" class="ancho"><strong>' + esc(c.nombre) + '</strong><span class="obs">Última compra: ' + (fdate(c.ultima_venta) || '') + '</span></td>' +
           '<td data-label="Ventas" class="der">' + num(c.ventas) + '</td><td data-label="Kilos" class="der">' + num(c.kilos) + '</td><td data-label="Valor" class="der">' + money(c.valor) + '</td>' +
           '<td data-label="Pagado" class="der">' + money(c.pagado) + '</td><td data-label="Saldo" class="der' + (Number(c.saldo) > 0 ? ' deuda' : '') + '">' + money(c.saldo) + '</td></tr>').join('') +
         '</tbody></table></div><p class="detalle-lote-nota">Aquí solo aparece la carne que salió de los sacrificios de este lote. Cuando una venta mezcla carne de varios lotes, se reparte según lo que salió de cada uno. Para ver cada venta completa, entra a <a href="#/ventas" data-cerrar>Ventas</a>.</p>'
+      : '<p class="detalle-lote-vacio">Todavía no hay ventas de carne de este lote.</p>';
+    const ESTADO_V = { pagada: ['Pagó', 'chip-verde'], parcial: ['Abonó, debe', 'chip-ocre'], pendiente: ['Debe todo', 'chip-rojo'] };
+    const ventasLote = detalleVentas.filter((v) => partes.some((x) => x.venta_id === v.venta_id)).map((v) => {
+      const parte = partes.filter((x) => x.venta_id === v.venta_id);
+      const sub = suma(parte, 'subtotal'); const tot = Number(v.total) || 0;
+      const f = tot > 0 ? sub / tot : 0;
+      return { ...v, kilosLote: suma(parte, 'kilos'), valorLote: sub, pagadoLote: Math.round(Number(v.pagado) * f), saldoLote: Math.round(Number(v.saldo) * f) };
+    }).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    const sumV = (k) => ventasLote.reduce((t, x) => t + x[k], 0);
+    const ventasTab = ventasLote.length
+      ? '<div class="detalle-lote-resumen">' + kpi('Kilos vendidos', num(sumV('kilosLote')) + ' kg') + kpi('Valor vendido', money(sumV('valorLote'))) + kpi('Ya pagado', money(sumV('pagadoLote'))) + kpi('Por cobrar', money(sumV('saldoLote')), 'destacado') + '</div>' +
+        '<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Fecha</th><th>Cliente</th><th class="der">Kilos</th><th class="der">Valor</th><th class="der">Pagado</th><th class="der">Saldo</th><th>Estado</th></tr></thead><tbody>' +
+        ventasLote.map((v) => { const e = ESTADO_V[v.estado] || ESTADO_V.pendiente; const debe = v.saldoLote > 0;
+          return '<tr><td data-label="Fecha">' + (fdate(v.fecha) || '') + '</td><td data-label="Cliente" class="ancho"><strong>' + esc(v.cliente) + '</strong><span class="obs">' + (v.tipo_venta === 'contado' ? 'De contado' : 'A crédito') + (debe && v.fecha_cobro ? ' · cobro ' + fdate(v.fecha_cobro) : '') + '</span></td>' +
+            '<td data-label="Kilos" class="der">' + num(v.kilosLote) + '</td><td data-label="Valor" class="der">' + money(v.valorLote) + '</td><td data-label="Pagado" class="der">' + money(v.pagadoLote) + '</td>' +
+            '<td data-label="Saldo" class="der' + (debe ? ' deuda' : '') + '">' + money(v.saldoLote) + '</td><td data-label="Estado"><span class="chip ' + e[1] + '">' + e[0] + '</span></td></tr>'; }).join('') + '</tbody></table></div>' +
+        '<p class="detalle-lote-nota">Cada fila es una venta con carne de este lote. Si la venta incluyó carne de otros lotes, aquí se muestra solo la parte de este lote. Para ver o registrar pagos, entra a <a href="#/ventas" data-cerrar>Ventas</a>.</p>'
       : '<p class="detalle-lote-vacio">Todavía no hay ventas de carne de este lote.</p>';
     const filaCosto = (t, v, cls) => '<div class="costo-fila"><div><span>' + t + '</span><strong>' + money(v) + '</strong></div>' + barra(v, totalInvertido, cls) + '</div>';
     const costosTab =
@@ -155,15 +174,21 @@ async function abrirDetalleLote(lote, esLoteCerdas = false) {
       section('Otros gastos', gastosHtml, 'No hay otros gastos asociados al lote.') +
       section('Bajas', bajasHtml, 'No hay bajas registradas.') +
       section('Sacrificios y ventas', sacrificiosHtml, 'No hay sacrificios registrados para este lote.');
-    const TABS = [['resumen', 'Resumen', resumenTab], ['clientes', 'Clientes', clientesTab], ['costos', 'Costos', costosTab], ['historial', 'Historial', historialTab]];
+    const TABS = [['resumen', 'Resumen', resumenTab], ['ventas', 'Ventas', ventasTab], ['clientes', 'Clientes', clientesTab], ['costos', 'Costos', costosTab], ['historial', 'Historial', historialTab]];
     m.setBody(
       '<div class="tabs" role="tablist">' + TABS.map(([k, t], i2) => '<button type="button" role="tab" class="pestana-lote" data-tab="' + k + '" aria-selected="' + (i2 === 0) + '">' + t + '</button>').join('') + '</div>' +
       TABS.map(([k, , h], i2) => '<div class="lote-panel" data-panel="' + k + '"' + (i2 === 0 ? '' : ' hidden') + '>' + h + '</div>').join('')
     );
-    m.el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
-      m.el.querySelectorAll('[data-tab]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
-      m.el.querySelectorAll('[data-panel]').forEach((pn) => { pn.hidden = pn.dataset.panel !== b.dataset.tab; });
-    }));
+    const activar = (k) => {
+      m.el.querySelectorAll('[data-tab]').forEach((x) => { const on = x.dataset.tab === k; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
+      m.el.querySelectorAll('[data-panel]').forEach((pn) => { pn.hidden = pn.dataset.panel !== k; });
+      (m.el.querySelector('.modal-cuerpo') || m.el).scrollTop = 0;
+    };
+    m.el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => activar(b.dataset.tab)));
+    m.el.querySelectorAll('[data-ir]').forEach((el) => {
+      el.addEventListener('click', () => activar(el.dataset.ir));
+      el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); activar(el.dataset.ir); } });
+    });
     if (esLoteCerdas) {
       const panel = m.el.querySelector('#repro-lote7-detalle');
       try { await renderCerdasLote7({ root: panel }); }

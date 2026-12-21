@@ -196,3 +196,6 @@ a.pg-kpi:hover { transform: translateY(-2px); box-shadow: var(--sombra-alta); }
 .costo-fila span { color: #3C4A63; }
 .tabs { gap: 1.1rem; overflow-x: auto; scrollbar-width: none; }
 .tabs button { white-space: nowrap; padding: 0 .1rem; }
+.kpi-link { cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .12s; }
+.kpi-link:hover, .kpi-link:focus-visible { border-color: var(--c-ventas) !important; box-shadow: 0 4px 14px rgba(47, 95, 168, .18); transform: translateY(-1px); outline: none; }
+.kpi-link em { font-style: normal; font-size: .8rem; font-weight: 600; color: var(--c-ventas); }
