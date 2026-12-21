@@ -180,3 +180,19 @@ a.pg-kpi:hover { transform: translateY(-2px); box-shadow: var(--sombra-alta); }
 .acciones-filtro { display: flex; flex-wrap: wrap; gap: .5rem; margin-left: auto; }
 @media (max-width: 600px) { .filtros .campo { min-width: 100%; flex: 1 1 100%; } .filtros .campo:has(#f-desde), .filtros .campo:has(#f-hasta) { min-width: calc(50% - .5rem); flex: 1 1 calc(50% - .5rem); } .acciones-filtro { width: 100%; } .acciones-filtro .btn { flex: 1; } }
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .8rem; }
+
+/* ---------- Lotes ---------- */
+.chip-gris { background: #E8ECF2; color: #4A5A75; }
+.lote-cab { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.lote { border-radius: 16px; box-shadow: var(--sombra); }
+.lote dl { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .8rem; }
+.lote-recup { margin-top: .9rem; }
+.lote-recup small { display: block; margin-top: .3rem; color: #5B6B85; font-size: .82rem; }
+.lote-recup-barra { height: 10px; border-radius: 6px; background: #EEF1F6; overflow: hidden; }
+.lote-recup-barra span { display: block; height: 100%; border-radius: 6px; background: linear-gradient(90deg, var(--c-ok), #46C08D); }
+.lote-recup-barra.k-cerdos span { background: #E0566B; } .lote-recup-barra.k-alim span { background: #2F5FA8; } .lote-recup-barra.k-gasto span { background: #E3A72F; }
+.lote-recup-barra.k-cerdos, .lote-recup-barra.k-alim, .lote-recup-barra.k-gasto { background: #EEF1F6; }
+.costo-fila { margin-bottom: 1rem; } .costo-fila > div:first-child { display: flex; justify-content: space-between; gap: .75rem; margin-bottom: .3rem; }
+.costo-fila span { color: #3C4A63; }
+.tabs { gap: 1.1rem; overflow-x: auto; scrollbar-width: none; }
+.tabs button { white-space: nowrap; padding: 0 .1rem; }
