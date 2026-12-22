@@ -167,7 +167,8 @@ async function abrirDetalleLote(lote, esLoteCerdas = false) {
       '<div><span>Abonos registrados a compras</span><strong>' + money(totalPagado) + '</strong></div>' +
       '<div><span>Pendiente por pagar de animales</span><strong>' + money(Math.max(0, costoCerdos - totalPagado)) + '</strong></div>' +
       '<div><span>Ingresos por ventas asociadas</span><strong>' + money(totalIngresos) + '</strong></div>' +
-      '<small>Los abonos se muestran aparte y no se suman de nuevo a la inversión. Los sacrificios sin venta asociada no generan ingresos.</small></section>';
+      '<small>Los abonos se muestran aparte y no se suman de nuevo a la inversión. Los sacrificios sin venta asociada no generan ingresos.</small></section>' +
+      (costoCerdos - totalPagado > 0 ? '<p class="acciones-costos"><a class="btn btn-suave" href="#/compras-cerdos" data-cerrar>Registrar un abono a la compra de animales</a><small>En Compra de cerdos, abre la compra de este lote y usa «Registrar abono». Puedes abonar el valor y la fecha que quieras.</small></p>' : '');
     const historialTab =
       section('Compra de animales', comprasHtml, 'No hay compras de animales registradas para este lote.') +
       section('Alimentación entregada', alimentoHtml, 'No hay salidas de alimento registradas para este lote.') +
