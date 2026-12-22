@@ -215,3 +215,28 @@ export const ICONOS = {
   mapa: ico('<path d="M12 21s7-6.2 7-11a7 7 0 1 0-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
   cobro: ico('<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6.5 9.5v.01M17.5 14.5v.01"/>'),
 };
+
+/* Cambiar la fecha de un pago ya guardado (sin anularlo). Si el pago viene de un cobro de la ruta, se mueve todo el cobro. */
+export function cambiarFechaPago(pagoId, fechaActual, alTerminar) {
+  const m = modal({
+    title: 'Cambiar fecha del pago',
+    html: `<form id="f-fp" novalidate>
+      <p class="ayuda">El valor no cambia, solo el día en que se recibió. También se actualiza en Cuentas y en los reportes.</p>
+      <div class="campo"><label for="fp-fecha">Fecha del pago</label><input id="fp-fecha" type="date" value="${esc(fechaActual)}" max="${today()}" required></div>
+      <p class="error" id="fp-error" role="alert" hidden></p>
+      <div class="acciones-form"><button type="button" class="btn btn-suave" data-cerrar>Cancelar</button>
+        <button type="submit" class="btn btn-primario">Guardar fecha</button></div>
+    </form>`,
+  });
+  const f = m.el.querySelector('#f-fp');
+  const err = f.querySelector('#fp-error');
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault(); err.hidden = true;
+    const fecha = f.querySelector('#fp-fecha').value;
+    if (!fecha) return showError(err, 'Elige la fecha.');
+    try {
+      await withBusy(f.querySelector('button[type=submit]'), () => q(db.rpc('cambiar_fecha_pago', { p_pago_id: pagoId, p_fecha: fecha })));
+      m.close(); toast('Fecha del pago actualizada'); if (alTerminar) await alTerminar();
+    } catch (ex) { showError(err, errMsg(ex)); }
+  });
+}

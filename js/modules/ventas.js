@@ -1,7 +1,7 @@
 /* Ventas: por kilo, de contado o a crédito, con abonos. Alimenta la cartera, la ruta de cobro y las cuentas. */
 import {
   db, q, money, num, fdate, today, addDays, esc, errMsg, toast, modal, errorHtml, loading,
-  bindMoney, readMoney, setMoney, withBusy, showError, getLotes, confirmar,
+  bindMoney, readMoney, setMoney, withBusy, showError, getLotes, confirmar, cambiarFechaPago,
 } from '../lib.js';
 import { rangoRapido, filtroFechasHtml, enRango, descargarCSV } from '../filtros.js';
 
@@ -224,7 +224,7 @@ export async function render({ root }) {
                 <td data-label="Fecha">${fdate(p.fecha)}</td>
                 <td data-label="Método">${esc(METODO[p.metodo] || p.metodo)}${p.cobro_id ? ' <span class="chip chip-neutro">Ruta de cobro</span>' : ''}</td>
                 <td data-label="Valor" class="der">${money(p.monto)}</td>
-                <td class="acc"><button type="button" class="btn-texto peligro" data-pago="${esc(p.id)}" data-monto="${esc(p.monto)}">Anular pago</button></td></tr>`).join('')}</tbody></table></div>`
+                <td class="acc"><button type="button" class="btn-texto" data-fecha-pago="${esc(p.id)}" data-fecha="${esc(p.fecha)}">Cambiar fecha</button> <button type="button" class="btn-texto peligro" data-pago="${esc(p.id)}" data-monto="${esc(p.monto)}">Anular pago</button></td></tr>`).join('')}</tbody></table></div>`
               : '<p class="ayuda">Todavía no hay pagos.</p>'}
             <div class="acciones-form separado">
               ${Number(v.saldo) > 0 ? '<button type="button" class="btn btn-primario" data-d="pagar">Registrar pago</button>' : ''}
@@ -244,6 +244,7 @@ export async function render({ root }) {
         try { await q(db.rpc('eliminar_venta', { p_venta_id: v.venta_id })); m.close(); toast('Venta eliminada'); await cargar(); }
         catch (ex) { toast(errMsg(ex), 'mal'); }
       });
+      m.el.querySelectorAll('[data-fecha-pago]').forEach((b) => b.addEventListener('click', () => cambiarFechaPago(b.dataset.fechaPago, b.dataset.fecha, async () => { await refrescar(); await cargar(); })));
       m.el.querySelectorAll('[data-pago]').forEach((b) => b.addEventListener('click', async () => {
         const ok = await confirmar({ titulo: 'Anular pago', texto: `Se anula el pago de <strong>${money(b.dataset.monto)}</strong> y ese valor vuelve a quedar como saldo.`, boton: 'Anular pago' });
         if (!ok) return;
