@@ -106,12 +106,17 @@ export async function render({ root }) {
       if (mi !== carga) return;
       const l = res[0];
       if (!l) { lista(); return; }
-      pintarDetalle(l, lotes, desc, nombres);
+      const [gReg, previas] = await Promise.all([
+        q(db.from('gastos').select('lote_id,valor').neq('tipo', 'prestamo_operador').lte('fecha', l.hasta)).catch(() => null),
+        q(db.from('liquidacion_lotes').select('lote_id,costo_gastos,liquidaciones!inner(estado)').eq('liquidaciones.estado', 'cerrada').neq('liquidacion_id', id)).catch(() => []),
+      ]);
+      if (mi !== carga) return;
+      pintarDetalle(l, lotes, desc, nombres, gReg, previas);
       if (avisar) toast(avisar);
     } catch (e) { if (mi === carga) panel.innerHTML = errorHtml(e); }
   }
 
-  function pintarDetalle(l, lotes, desc, nombres) {
+  function pintarDetalle(l, lotes, desc, nombres, gReg, previas = []) {
     const borrador = l.estado === 'borrador';
     const nom = (i) => (nombres.find((x) => x.id === i) || {}).nombre || `Lote ${i}`;
     const filaDesc = (d) => `<tr>
@@ -123,6 +128,19 @@ export async function render({ root }) {
     const tabla = (tipo, titulo, vacio) => {
       const f = desc.filter((d) => d.tipo === tipo);
       return `<h3>${titulo}</h3>${f.length ? `<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Concepto</th><th class="der">Saldo por recuperar</th><th class="der">${borrador ? 'Descontar ahora' : 'Descontado'}</th></tr></thead><tbody>${f.map(filaDesc).join('')}</tbody></table></div>` : `<p class="ayuda">${vacio}</p>`}`;
+    };
+    /* Explica por qué los gastos del lote que se descuentan pueden ser menores a los registrados */
+    const notaGastos = () => {
+      if (!gReg) return '';
+      const lineas = lotes.map((x) => {
+        const reg = gReg.filter((g) => Number(g.lote_id) === Number(x.lote_id)).reduce((t, g) => t + Number(g.valor), 0);
+        const prev = (previas || []).filter((p) => Number(p.lote_id) === Number(x.lote_id)).reduce((t, p) => t + Number(p.costo_gastos), 0);
+        const aplica = Number(x.costo_gastos);
+        const queda = reg - prev - aplica;
+        if (reg <= 0 || queda < 1) return '';
+        return `<li><strong>${esc(nom(x.lote_id))}:</strong> tiene ${money(reg - prev)} de gastos registrados. En esta liquidación se descuentan ${money(aplica)}, que es la parte de los ${num(Number(x.cerdos_equivalentes).toFixed(1))} cerdos que se liquidan. Los ${money(queda)} restantes quedan para las próximas liquidaciones, cuando se vendan los demás cerdos del lote.</li>`;
+      }).filter(Boolean);
+      return lineas.length ? `<div class="liq-nota"><p><strong>¿Por qué los gastos no son todos los registrados?</strong> Los costos de un lote (cerdos, alimento y gastos) se reparten según los cerdos que se liquidan en cada período.</p><ul>${lineas.join('')}</ul></div>` : '';
     };
     panel.innerHTML = `
       <p><button type="button" class="btn-texto" id="volver">← Todas las liquidaciones</button></p>
@@ -138,6 +156,7 @@ export async function render({ root }) {
           <td data-label="Alimento" class="der">${money(x.costo_alimento)}</td>
           <td data-label="Gastos" class="der">${money(x.costo_gastos)}</td>
           <td data-label="Utilidad" class="der"><strong>${money(Number(x.ingresos) - Number(x.costo_cerdos) - Number(x.costo_alimento) - Number(x.costo_gastos))}</strong></td></tr>`).join('')}</tbody></table></div>
+      ${notaGastos()}
       ${tabla('inversion_granja', 'Inversiones de la granja que se recuperan', 'No hay inversiones de la granja pendientes.')}
       ${tabla('prestamo_operador', 'Préstamos al operador que se descuentan', 'No hay préstamos pendientes al operador.')}
       ${borrador ? '<p class="ayuda">Escribe cuánto descontar en cada renglón. No puede pasar del saldo por recuperar.</p>' : ''}

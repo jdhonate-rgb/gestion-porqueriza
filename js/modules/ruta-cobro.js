@@ -521,6 +521,15 @@ export async function render({ root }) {
         q(db.from('v_pagos_cliente').select('*').eq('cliente_id', id).order('fecha', { ascending: false }).order('created_at', { ascending: false })),
         q(db.from('cobro_visitas').select('*').eq('cliente_id', id).order('fecha', { ascending: false }).order('created_at', { ascending: false }).limit(30)),
       ]);
+      const idsVentas = ventas.filter((v) => v.origen !== 'migracion').map((v) => v.venta_id);
+      const itemsVenta = idsVentas.length
+        ? await q(db.from('venta_items').select('venta_id,tipo_corte,presentacion,kilos,precio_kilo,subtotal').in('venta_id', idsVentas)).catch(() => [])
+        : [];
+      const detalleItems = (ventaId) => {
+        const its = itemsVenta.filter((x) => x.venta_id === ventaId);
+        if (!its.length) return '';
+        return `<ul class="items-deuda">${its.map((x) => `<li><span>${esc(x.tipo_corte || x.presentacion || 'Carne')}</span><span>${num(x.kilos)} kg × ${money(x.precio_kilo)}</span><b>${money(x.subtotal)}</b></li>`).join('')}</ul>`;
+      };
       const fila0 = st.rows.find((x) => x.cliente_id === id);
       const saldo = ventas.reduce((a, v) => a + Math.max(0, Number(v.saldo)), 0);
       const tot = ventas.reduce((a, v) => a + Number(v.total), 0);
@@ -574,7 +583,7 @@ export async function render({ root }) {
             const origen = v.origen === 'migracion' ? `Cartera anterior${v.lotes ? ` (${esc(v.lotes)})` : ''}` : (v.lotes ? esc(v.lotes) : 'Venta');
             return `<tr>
               <td data-label="Fecha">${fdate(v.fecha)}</td>
-              <td data-label="De dónde" class="ancho">${origen}${v.observacion && !['Cartera migrada', 'Deuda anotada'].includes(v.observacion) ? `<span class="obs">${esc(v.observacion)}</span>` : ''}</td>
+              <td data-label="De dónde" class="ancho">${origen}${v.observacion && !['Cartera migrada', 'Deuda anotada'].includes(v.observacion) ? `<span class="obs">${esc(v.observacion)}</span>` : ''}${detalleItems(v.venta_id)}</td>
               <td data-label="Cobrar el">${Number(v.saldo) > 0 ? (v.fecha_cobro ? fdate(v.fecha_cobro) : 'Sin fecha') : '—'}</td>
               <td data-label="Total" class="der">${money(v.total)}</td>
               <td data-label="Saldo" class="der ${Number(v.saldo) > 0 ? 'deuda' : ''}">${money(v.saldo)}</td>
