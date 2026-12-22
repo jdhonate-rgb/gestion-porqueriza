@@ -2,7 +2,7 @@
    y los que no tienen fecha). Tarjeta por cliente, cobros, visitas, promesas y deudas nuevas. */
 import {
   db, q, money, num, fdate, today, addDays, haceTxt, esc, errMsg, toast, modal, errorHtml, loading, confirmar, ICONOS,
-  bindMoney, readMoney, setMoney, withBusy, showError, getLotes, telLink, waLink, mapsLink,
+  bindMoney, readMoney, setMoney, withBusy, showError, getLotes, telLink, waLink, mapsLink, cambiarFechaPago,
 } from '../lib.js';
 
 const METODO = { efectivo: 'Efectivo', transferencia: 'Transferencia' };
@@ -601,7 +601,7 @@ export async function render({ root }) {
             <td data-label="Método">${esc(METODO[p.metodo] || p.metodo)}</td>
             <td data-label="Valor" class="der">${money(p.monto)}</td>
             <td data-label="Aplicado a" class="ancho">Deuda del ${fdate(p.venta_fecha)}${p.observacion ? `<span class="obs">${esc(p.observacion)}</span>` : ''}</td>
-            <td class="acc"><button type="button" class="btn-texto peligro" data-pago="${esc(p.pago_id)}" data-total="${totalCobro(p)}" data-op="anular">Anular cobro</button></td></tr>`).join('')}</tbody>
+            <td class="acc"><button type="button" class="btn-texto" data-pago="${esc(p.pago_id)}" data-fecha="${esc(p.fecha)}" data-op="fecha-pago">Cambiar fecha</button> <button type="button" class="btn-texto peligro" data-pago="${esc(p.pago_id)}" data-total="${totalCobro(p)}" data-op="anular">Anular cobro</button></td></tr>`).join('')}</tbody>
         </table></div>` : '<p>Todavía no hay pagos registrados.</p>'}
 
         <h3>Visitas de cobro</h3>
@@ -632,6 +632,8 @@ export async function render({ root }) {
             if (!(await confirmar({ titulo: 'Eliminar deuda', texto: 'Se borra esta deuda del cliente. Esto no se puede deshacer.' }))) return;
             await q(db.rpc('eliminar_deuda', { p_venta_id: b.dataset.venta }));
             toast('Deuda eliminada'); await cargar(true); refrescar();
+          } else if (op === 'fecha-pago') {
+            cambiarFechaPago(b.dataset.pago, b.dataset.fecha, async () => { await cargar(true); refrescar(); });
           } else if (op === 'anular') {
             const tc = Number(b.dataset.total);
             if (!(await confirmar({ titulo: 'Anular cobro', boton: 'Anular cobro', texto: `Se anula el cobro de <strong>${money(tc)}</strong> y la deuda del cliente vuelve a subir ese valor. Esto no se puede deshacer.` }))) return;
