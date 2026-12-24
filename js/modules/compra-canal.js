@@ -136,11 +136,58 @@ export async function render({ root }) {
     if (!Number.isFinite(n)||n<0||n>100) return toast('El porcentaje debe estar entre 0 y 100.','mal');
     umbral=n; localStorage.setItem('porqueriza_umbral_merma_canal',String(n)); toast('Umbral guardado'); pintar();
   }
-  function verDetalle(c) {
-    const cs=canales.filter(x=>x.compra_id===c.compra_id), ps=pagos.filter(x=>x.compra_id===c.compra_id);
-    const disp=cs.reduce((a,x)=>a+Number(x.kilos_disponibles||0),0), kg=Number(c.kilos_comprados||0), pct=kg?Math.min(100,disp/kg*100):0;
-    const m=modal({title:'Detalle de compra',wide:true,html:'<div class="canal-detalle"><div class="canal-detalle-grid"><div><span>Proveedor</span><strong>'+esc(c.proveedor)+'</strong></div><div><span>Fecha</span><strong>'+fdate(c.fecha)+'</strong></div><div><span>Producto</span><strong>'+(TIPOS[c.tipo_producto]||'Histórico sin clasificar')+'</strong></div><div><span>Kilos comprados</span><strong>'+num(kg)+' kg</strong></div><div><span>Precio/kg</span><strong>'+money(c.precio_compra_kilo)+'</strong></div><div><span>Total</span><strong>'+money(c.costo_total)+'</strong></div><div><span>Pagado</span><strong>'+money(c.pagado)+'</strong></div><div><span>Saldo</span><strong class="'+(Number(c.saldo_pendiente)>0?'deuda':'')+'">'+money(c.saldo_pendiente)+'</strong></div></div><p class="ayuda">Disponibles: <strong>'+num(disp)+' kg de '+num(kg)+' kg</strong></p><div class="canal-progress grande"><i style="width:'+pct+'%"></i></div><h3>Canales de esta compra</h3><div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Canal</th><th>Inicial</th><th>Vendido</th><th>Merma</th><th>Baja</th><th>Disponible</th></tr></thead><tbody>'+cs.map(x=>'<tr><td>Canal '+num(x.numero_canal)+'</td><td>'+num(x.peso_inicial_kg)+'</td><td>'+num(x.kilos_vendidos)+'</td><td>'+num(x.merma_kg)+'</td><td>'+num(x.baja_kg)+'</td><td>'+num(x.kilos_disponibles)+'</td></tr>').join('')+'</tbody></table></div><h3>Pagos al proveedor</h3><div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Fecha</th><th>Método</th><th>Valor</th><th>Observación</th></tr></thead><tbody>'+ps.map(p=>'<tr><td>'+fdate(p.fecha)+'</td><td>'+esc(p.metodo||'—')+'</td><td>'+money(p.monto)+'</td><td>'+esc(p.observacion||'—')+'</td></tr>').join('')+'</tbody></table></div><div class="acciones-form">'+(Number(c.saldo_pendiente)>0?'<button class="btn btn-primario" id="detalle-pago">Registrar pago</button>':'')+'<button class="btn btn-suave" data-cerrar>Cerrar</button></div></div>'});
-    m.el.querySelector('#detalle-pago')?.addEventListener('click',()=>{m.close();abrirPago(c);});
+  async function verDetalle(c) {
+    const cs = canales.filter((x) => x.compra_id === c.compra_id), ps = pagos.filter((x) => x.compra_id === c.compra_id);
+    const ms = movimientos.filter((x) => cs.some((k) => k.canal_id === x.canal_id));
+    const disp = cs.reduce((a, x) => a + Number(x.kilos_disponibles || 0), 0), kg = Number(c.kilos_comprados || 0);
+    const pct = kg ? Math.min(100, disp / kg * 100) : 0;
+    const m = modal({ title: 'Detalle de compra · ' + c.proveedor, wide: true, html: loading() });
+    try {
+      const ids = cs.map((x) => x.canal_id);
+      const items = ids.length ? await q(db.from('venta_items').select('venta_id,canal_id,tipo_corte,presentacion,kilos,precio_kilo,subtotal').in('canal_id', ids)) : [];
+      const vids = [...new Set(items.map((x) => x.venta_id))];
+      const ventas = vids.length ? await q(db.from('v_ventas_saldo').select('venta_id,fecha,cliente,total,pagado,saldo,estado').in('venta_id', vids).order('fecha', { ascending: false })) : [];
+      const kpi = (t, v, cls) => '<div><span>' + t + '</span><strong class="' + (cls || '') + '">' + v + '</strong></div>';
+      const ESTV = { pagada: 'Pagada', parcial: 'Abonada', pendiente: 'Debe', credito: 'Debe' };
+      const chipV = (e, saldo) => '<span class="chip ' + (Number(saldo) <= 0 ? 'chip-verde' : 'chip-ocre') + '">' + (Number(saldo) <= 0 ? 'Pagada' : (ESTV[e] || 'Debe')) + '</span>';
+      const kgVend = items.reduce((a, x) => a + Number(x.kilos || 0), 0);
+      const vendidoVal = items.reduce((a, x) => a + Number(x.subtotal || 0), 0);
+      const resumen = '<div class="detalle-lote-resumen">' +
+        kpi('Proveedor', esc(c.proveedor)) + kpi('Fecha de compra', fdate(c.fecha)) + kpi('Producto', TIPOS[c.tipo_producto] || 'Histórico sin clasificar') +
+        kpi('Kilos comprados', num(kg) + ' kg') + kpi('Precio por kilo', money(c.precio_compra_kilo)) + kpi('Costo total', money(c.costo_total)) +
+        kpi('Kilos vendidos', num(c.kilos_vendidos) + ' kg') + kpi('Vendido en dinero', money(c.ingreso_ventas)) + kpi('Margen de lo vendido', money(c.utilidad_ventas), Number(c.utilidad_ventas) < 0 ? 'deuda' : '') +
+        kpi('Kilos disponibles', num(disp) + ' kg') + kpi('Merma y bajas', num(Number(c.kilos_merma || 0) + Number(c.kilos_baja || 0)) + ' kg') + kpi('Pendiente por pagar al proveedor', money(c.saldo_pendiente), Number(c.saldo_pendiente) > 0 ? 'deuda' : '') +
+        '</div><div class="canal-progress grande"><i style="width:' + pct + '%"></i></div><p class="ayuda">Disponible: <strong>' + num(disp) + ' kg de ' + num(kg) + ' kg</strong></p>' +
+        '<h3>Canales de esta compra</h3><div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Canal</th><th class="der">Inicial</th><th class="der">Vendido</th><th class="der">Merma</th><th class="der">Baja</th><th class="der">Disponible</th></tr></thead><tbody>' +
+        cs.map((x) => '<tr><td data-label="Canal">Canal ' + num(x.numero_canal) + '</td><td data-label="Inicial" class="der">' + num(x.peso_inicial_kg) + ' kg</td><td data-label="Vendido" class="der">' + num(x.kilos_vendidos) + ' kg</td><td data-label="Merma" class="der">' + num(x.merma_kg) + ' kg</td><td data-label="Baja" class="der">' + num(x.baja_kg) + ' kg</td><td data-label="Disponible" class="der">' + num(x.kilos_disponibles) + ' kg</td></tr>').join('') + '</tbody></table></div>';
+      const filasVenta = ventas.map((v) => {
+        const its = items.filter((x) => x.venta_id === v.venta_id);
+        return '<tr><td data-label="Fecha">' + fdate(v.fecha) + '</td><td data-label="Cliente" class="ancho"><strong>' + esc(v.cliente) + '</strong><ul class="items-deuda">' +
+          its.map((x) => '<li><span>' + esc(x.tipo_corte || x.presentacion || 'Carne') + '</span><span>' + num(x.kilos) + ' kg × ' + money(x.precio_kilo) + '</span><b>' + money(x.subtotal) + '</b></li>').join('') + '</ul></td>' +
+          '<td data-label="Total" class="der">' + money(v.total) + '</td><td data-label="Pagado" class="der">' + money(v.pagado) + '</td><td data-label="Saldo" class="der">' + money(v.saldo) + '</td><td data-label="Estado">' + chipV(v.estado, v.saldo) + '</td></tr>';
+      }).join('');
+      const ventasTab = ventas.length ? '<p class="ayuda">' + ventas.length + (ventas.length === 1 ? ' venta · ' : ' ventas · ') + num(kgVend) + ' kg · ' + money(vendidoVal) + '</p><div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Fecha</th><th>Cliente y kilos</th><th class="der">Total</th><th class="der">Pagado</th><th class="der">Saldo</th><th>Estado</th></tr></thead><tbody>' + filasVenta + '</tbody></table></div>'
+        : '<p class="ayuda">Todavía no hay ventas de esta compra.</p>';
+      const porCli = {};
+      items.forEach((x) => { const v = ventas.find((y) => y.venta_id === x.venta_id); if (!v) return; const k = v.cliente; (porCli[k] = porCli[k] || { kg: 0, val: 0, ids: new Set() }); porCli[k].kg += Number(x.kilos || 0); porCli[k].val += Number(x.subtotal || 0); porCli[k].ids.add(v.venta_id); });
+      const filasCli = Object.entries(porCli).map(([n, d]) => {
+        const vs = ventas.filter((v) => d.ids.has(v.venta_id));
+        const pagado = vs.reduce((a, v) => a + Number(v.pagado || 0), 0), saldo = vs.reduce((a, v) => a + Number(v.saldo || 0), 0);
+        return { n, kg: d.kg, val: d.val, pagado, saldo };
+      }).sort((a, b) => b.val - a.val).map((x) => '<tr><td data-label="Cliente" class="ancho"><strong>' + esc(x.n) + '</strong></td><td data-label="Kilos" class="der">' + num(x.kg) + ' kg</td><td data-label="Comprado" class="der">' + money(x.val) + '</td><td data-label="Pagó" class="der">' + money(x.pagado) + '</td><td data-label="Debe" class="der ' + (x.saldo > 0 ? 'deuda' : '') + '">' + money(x.saldo) + '</td></tr>').join('');
+      const clientesTab = filasCli ? '<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Cliente</th><th class="der">Kilos</th><th class="der">Compró</th><th class="der">Pagó</th><th class="der">Debe</th></tr></thead><tbody>' + filasCli + '</tbody></table></div><p class="ayuda">Pagó y Debe cuentan la venta completa del cliente.</p>' : '<p class="ayuda">Todavía no hay clientes con ventas de esta compra.</p>';
+      const pagosTab = '<h3>Pagos al proveedor</h3>' + (ps.length ? '<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Fecha</th><th>Método</th><th class="der">Valor</th><th>Observación</th></tr></thead><tbody>' + ps.map((p) => '<tr><td data-label="Fecha">' + fdate(p.fecha) + '</td><td data-label="Método">' + esc(p.metodo || '—') + '</td><td data-label="Valor" class="der">' + money(p.monto) + '</td><td data-label="Observación">' + esc(p.observacion || '—') + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="ayuda">Todavía no hay pagos.</p>') +
+        '<h3>Mermas y bajas</h3>' + (ms.length ? '<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Fecha</th><th>Tipo</th><th class="der">Kilos</th><th>Motivo</th></tr></thead><tbody>' + ms.map((x) => '<tr><td data-label="Fecha">' + fdate(x.fecha) + '</td><td data-label="Tipo">' + (x.tipo === 'merma' ? 'Merma' : 'Baja') + '</td><td data-label="Kilos" class="der">' + num(x.kilos) + ' kg</td><td data-label="Motivo">' + esc(x.motivo || x.observacion || '—') + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="ayuda">No hay mermas ni bajas.</p>');
+      const TABS = [['resumen', 'Resumen', resumen], ['ventas', 'Ventas (' + ventas.length + ')', ventasTab], ['clientes', 'Clientes', clientesTab], ['pagos', 'Pagos y pérdidas', pagosTab]];
+      m.setBody('<div class="canal-detalle"><div class="tabs" role="tablist">' + TABS.map(([k, t], n) => '<button type="button" role="tab" class="pestana-lote' + (n === 0 ? ' on' : '') + '" data-tab="' + k + '" aria-selected="' + (n === 0) + '">' + t + '</button>').join('') + '</div>' +
+        TABS.map(([k, , h], n) => '<div class="lote-panel" data-panel="' + k + '"' + (n === 0 ? '' : ' hidden') + '>' + h + '</div>').join('') +
+        '<div class="acciones-form">' + (Number(c.saldo_pendiente) > 0 ? '<button class="btn btn-primario" id="detalle-pago">Registrar pago al proveedor</button>' : '') + '<button class="btn btn-suave" data-cerrar>Cerrar</button></div></div>');
+      m.el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
+        m.el.querySelectorAll('[data-tab]').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-selected', String(on)); });
+        m.el.querySelectorAll('[data-panel]').forEach((pn) => { pn.hidden = pn.dataset.panel !== b.dataset.tab; });
+      }));
+      m.el.querySelector('#detalle-pago')?.addEventListener('click', () => { m.close(); abrirPago(c); });
+    } catch (e) { m.setBody(errorHtml(e)); }
   }
 
   function abrirCompra() {
