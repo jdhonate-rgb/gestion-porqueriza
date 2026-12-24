@@ -20,6 +20,7 @@ export async function render({ root, perfil }) {
   const esDueno = perfil && perfil.rol === 'dueno';
   const VISTAS = {
     rentabilidad: { t: 'Rentabilidad por lote', f: rentabilidad },
+    comparativo: { t: 'Comparativo', f: comparativo },
     ventas: { t: 'Ventas por mes', f: ventas },
     gastos: { t: 'Gastos por mes', f: gastos },
     cartera: { t: 'Cartera', f: cartera },
@@ -71,6 +72,54 @@ export async function render({ root, perfil }) {
     p.querySelector('#csv').addEventListener('click', () => csv('rentabilidad-por-lote', [
       { t: 'Lote', v: (x) => x.nombre }, { t: 'Ingresos', v: (x) => x.ingresos }, { t: 'Costo cerdos', v: (x) => x.costo_cerdos },
       { t: 'Costo alimento', v: (x) => x.costo_alimento }, { t: 'Gastos', v: (x) => x.costo_gastos }, { t: 'Utilidad', v: (x) => x.utilidad }, { t: 'Margen %', v: (x) => x.margen_pct }], f));
+  }
+
+  async function comparativo(p) {
+    const [rent, stock, partes, vs, canales] = await Promise.all([
+      q(db.from('v_rentabilidad_lote').select('*').order('lote_id')),
+      q(db.from('v_stock_cerdos_lote').select('*')),
+      q(db.from('v_venta_lote').select('venta_id,lote_id,kilos,subtotal')),
+      q(db.from('v_ventas_saldo').select('venta_id,total,pagado,saldo')),
+      q(db.from('v_compras_canal_resumen').select('*').order('fecha', { ascending: false })).catch(() => []),
+    ]);
+    const ventaPor = new Map(vs.map((v) => [v.venta_id, v]));
+    const lotes = rent.filter((x) => x.tipo === 'ceba' && (Number(x.ingresos) || Number(x.costo_total))).map((x) => {
+      const st = stock.find((y) => y.lote_id === x.lote_id) || {};
+      const mias = partes.filter((y) => y.lote_id === x.lote_id);
+      let cobrado = 0; let porCobrar = 0; let kilos = 0;
+      mias.forEach((y) => {
+        kilos += Number(y.kilos || 0);
+        const v = ventaPor.get(y.venta_id); const tot = v ? Number(v.total) : 0;
+        const r = tot > 0 ? Number(y.subtotal) / tot : 0;
+        cobrado += v ? Number(v.pagado) * r : 0; porCobrar += v ? Number(v.saldo) * r : 0;
+      });
+      const cerdos = Number(st.ingresados || 0) - Number(st.bajas || 0);
+      const ut = Number(x.utilidad);
+      return { ...x, cerdos, enLote: Number(st.en_lote || 0), kilos, cobrado, porCobrar, utCerdo: cerdos > 0 ? ut / cerdos : null, costoCerdo: cerdos > 0 ? Number(x.costo_total) / cerdos : null };
+    });
+    const maxU = Math.max(1, ...lotes.map((x) => Math.abs(Number(x.utilidad))));
+    const tl = lotes.reduce((a, x) => ({ i: a.i + Number(x.ingresos), c: a.c + Number(x.costo_total), u: a.u + Number(x.utilidad), co: a.co + x.cobrado, pc: a.pc + x.porCobrar }), { i: 0, c: 0, u: 0, co: 0, pc: 0 });
+    const canalesHtml = canales.length ? `<h3>Compras en canal</h3><div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Compra</th><th class="der">Comprado</th><th class="der">Costo</th><th class="der">Vendido</th><th class="der">Margen</th><th class="der">Disponible</th><th class="der">Debe al proveedor</th></tr></thead>
+      <tbody>${canales.map((c) => `<tr><td data-label="Compra" class="ancho"><strong>${esc(c.proveedor)}</strong><span class="obs">${fdate(c.fecha)}</span></td>
+        <td data-label="Comprado" class="der">${num(c.kilos_comprados)} kg</td><td data-label="Costo" class="der">${money(c.costo_total)}</td>
+        <td data-label="Vendido" class="der">${num(c.kilos_vendidos)} kg · ${money(c.ingreso_ventas)}</td>
+        <td data-label="Margen" class="der"><strong class="${Number(c.utilidad_ventas) < 0 ? 'deuda' : ''}">${money(c.utilidad_ventas)}</strong></td>
+        <td data-label="Disponible" class="der">${num(Number(c.kilos_comprados) - Number(c.kilos_vendidos) - Number(c.kilos_merma || 0) - Number(c.kilos_baja || 0))} kg</td>
+        <td data-label="Debe al proveedor" class="der ${Number(c.saldo_pendiente) > 0 ? 'deuda' : ''}">${money(c.saldo_pendiente)}</td></tr>`).join('')}</tbody></table></div>` : '';
+    p.innerHTML = `<p class="ayuda">Los lotes de ceba lado a lado. La utilidad es provisional mientras el lote tenga cerdos sin vender. Cobrado y por cobrar reparten cada venta según lo que aportó cada lote.</p>
+      <div class="tiles"><div class="tile"><strong>${money(tl.i)}</strong><span>Vendido en lotes</span></div><div class="tile"><strong>${money(tl.co)}</strong><span>Ya cobrado</span></div>
+      <div class="tile"><strong class="${tl.pc > 0 ? 'deuda' : ''}">${money(tl.pc)}</strong><span>Por cobrar</span></div><div class="tile"><strong class="${tl.u < 0 ? 'deuda' : 'ok'}">${money(tl.u)}</strong><span>Utilidad total</span></div></div>
+      ${lotes.length ? `${botonCsv('csv')}<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Lote</th><th class="der">Cerdos</th><th class="der">Vendido</th><th class="der">Cobrado</th><th class="der">Por cobrar</th><th class="der">Costo por cerdo</th><th class="der">Utilidad</th><th class="der">Utilidad por cerdo</th></tr></thead>
+      <tbody>${lotes.map((x) => `<tr><td data-label="Lote" class="ancho"><strong>${esc(x.nombre)}</strong>${barra(Number(x.utilidad), maxU, Number(x.utilidad) < 0 ? 'neg' : '')}</td>
+        <td data-label="Cerdos" class="der">${num(x.cerdos)}<span class="obs">${num(x.enLote)} sin vender</span></td>
+        <td data-label="Vendido" class="der">${money(x.ingresos)}</td><td data-label="Cobrado" class="der">${money(x.cobrado)}</td><td data-label="Por cobrar" class="der ${x.porCobrar > 0 ? 'deuda' : ''}">${money(x.porCobrar)}</td>
+        <td data-label="Costo por cerdo" class="der">${x.costoCerdo == null ? '—' : money(x.costoCerdo)}</td><td data-label="Utilidad" class="der"><strong>${money(x.utilidad)}</strong></td>
+        <td data-label="Utilidad por cerdo" class="der">${x.utCerdo == null ? '—' : money(x.utCerdo)}</td></tr>`).join('')}</tbody></table></div>` : '<div class="vacio"><p>Todavía no hay lotes con compras o ventas.</p></div>'}
+      ${canalesHtml}`;
+    p.querySelector('#csv')?.addEventListener('click', () => csv('comparativo-lotes', [
+      { t: 'Lote', v: (x) => x.nombre }, { t: 'Cerdos', v: (x) => x.cerdos }, { t: 'Aún en lote', v: (x) => x.enLote }, { t: 'Kilos vendidos', v: (x) => x.kilos },
+      { t: 'Vendido', v: (x) => x.ingresos }, { t: 'Cobrado', v: (x) => Math.round(x.cobrado) }, { t: 'Por cobrar', v: (x) => Math.round(x.porCobrar) },
+      { t: 'Costo total', v: (x) => x.costo_total }, { t: 'Utilidad', v: (x) => x.utilidad }], lotes));
   }
 
   async function ventas(p) {
