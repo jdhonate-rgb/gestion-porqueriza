@@ -9,7 +9,7 @@ const ESTADOS = {
 };
 
 export async function render({ root }) {
-  let compras = [], canales = [], pagos = [], movimientos = [], tab = 'compras', carga = 0;
+  let compras = [], canales = [], pagos = [], movimientos = [], itemsCanal = [], ventasSaldo = [], tab = 'compras', carga = 0;
   let filtro = { periodo: 'mes', proveedor: '', estado: '', desde: '', hasta: '' };
   let umbral = Number(localStorage.getItem('porqueriza_umbral_merma_canal') || 5);
 
@@ -42,9 +42,12 @@ export async function render({ root }) {
         q(db.from('pagos_compra_canal').select('*').order('fecha', { ascending: false }).order('created_at', { ascending: false })),
         q(db.from('movimientos_canal').select('*').order('fecha', { ascending: false }).order('created_at', { ascending: false })),
         q(db.from('compras_canal').select('id,tipo_producto')),
+        q(db.from('venta_items').select('venta_id,canal_id,tipo_corte,presentacion,kilos,subtotal').not('canal_id', 'is', null)).catch(() => []),
+        q(db.from('v_ventas_saldo').select('venta_id,fecha,cliente,total,pagado,saldo')).catch(() => []),
       ]);
       if (id !== carga) return;
       compras = r[0] || []; canales = r[1] || []; pagos = r[2] || []; movimientos = r[3] || [];
+      itemsCanal = r[5] || []; ventasSaldo = r[6] || [];
       const tipos = r[4] || [];
       const map = new Map(tipos.map(x => [x.id, x.tipo_producto]));
       compras.forEach(c => { c.tipo_producto = map.get(c.compra_id) ?? null; });
@@ -112,10 +115,33 @@ export async function render({ root }) {
       (pctMerma>umbral?'<p class="canal-alerta">Alerta: la merma supera el ' + num(umbral) + '% configurado.</p>':'') +
       '<div class="canal-config"><label for="canal-umbral">Alerta de merma (%)</label><input id="canal-umbral" type="number" min="0" max="100" step="0.5" value="' + umbral + '"><button type="button" class="btn btn-suave btn-chico" data-umbral>Guardar</button></div></article></section>' +
       '<section class="canal-tabla-seccion"><div class="canal-tabla-cab"><h2>Compras registradas</h2><span>' + lista.length + ' compras</span></div><div class="tabla-wrap"><table class="tabla ancha canal-tabla"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Canal / lote</th><th>Kg comprados</th><th>Precio/kg</th><th>Total</th><th>Pagado</th><th>Saldo</th><th>Kg disponibles</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>' + (filas || '<tr><td colspan="11">No hay compras para estos filtros.</td></tr>') + '</tbody></table></div></section>' +
-      '<nav class="canal-tabs"><button data-tab="compras" class="' + (tab==='compras'?'activa':'') + '">Compras</button><button data-tab="movimientos" class="' + (tab==='movimientos'?'activa':'') + '">Mermas y bajas</button><button data-tab="pagos" class="' + (tab==='pagos'?'activa':'') + '">Pagos a proveedores</button><button data-tab="existencias" class="' + (tab==='existencias'?'activa':'') + '">Existencias</button></nav><section class="canal-tab-contenido">' + contenidoTab() + '</section><p class="ayuda">Las ventas se registran desde Ventas. Cada venta descuenta kilos de su canal de origen; el inventario disponible se calcula en Supabase.</p>';
+      '<nav class="canal-tabs"><button data-tab="compras" class="' + (tab==='compras'?'activa':'') + '">Compras</button><button data-tab="movimientos" class="' + (tab==='movimientos'?'activa':'') + '">Mermas y bajas</button><button data-tab="pagos" class="' + (tab==='pagos'?'activa':'') + '">Pagos a proveedores</button><button data-tab="clientes" class="' + (tab==='clientes'?'activa':'') + '">Quién me debe</button><button data-tab="existencias" class="' + (tab==='existencias'?'activa':'') + '">Existencias</button></nav><section class="canal-tab-contenido">' + contenidoTab() + '</section><p class="ayuda">Las ventas se registran desde Ventas. Cada venta descuenta kilos de su canal de origen; el inventario disponible se calcula en Supabase.</p>';
   }
   function contenidoTab() {
     if (tab === 'compras') return '<p class="ayuda">Selecciona “Ver detalle” en una compra para consultar canales, pagos y movimientos.</p>';
+    if (tab === 'clientes') {
+      const lista = filtradas();
+      const canalDe = new Map(); canales.forEach((k) => { if (lista.some((c) => c.compra_id === k.compra_id)) canalDe.set(k.canal_id, k); });
+      const its = itemsCanal.filter((x) => canalDe.has(x.canal_id));
+      const por = new Map();
+      its.forEach((x) => {
+        const v = ventasSaldo.find((y) => y.venta_id === x.venta_id); if (!v) return;
+        const d = por.get(v.cliente) || { kg: 0, val: 0, ventas: new Set() };
+        d.kg += Number(x.kilos || 0); d.val += Number(x.subtotal || 0); d.ventas.add(x.venta_id); por.set(v.cliente, d);
+      });
+      const filas = [...por.entries()].map(([n, d]) => {
+        const vs = ventasSaldo.filter((v) => d.ventas.has(v.venta_id));
+        return { n, kg: d.kg, val: d.val, pagado: vs.reduce((a, v) => a + Number(v.pagado || 0), 0), saldo: vs.reduce((a, v) => a + Number(v.saldo || 0), 0) };
+      }).sort((a, b) => b.saldo - a.saldo || b.val - a.val);
+      const quien = filtro.proveedor ? 'de ' + esc(filtro.proveedor) : 'de las compras filtradas';
+      const deben = filas.filter((x) => x.saldo > 0);
+      const totDeben = deben.reduce((a, x) => a + x.saldo, 0);
+      return '<h2>Quién me debe ' + quien + '</h2><p class="ayuda">Arriba elige el Proveedor y, en Periodo, «Todo» para ver todas sus compras. ' +
+        (deben.length ? '<strong>' + deben.length + ' clientes deben ' + money(totDeben) + '</strong>.' : 'Nadie debe por estas compras.') + ' «Pagó» y «Debe» cuentan la venta completa del cliente.</p>' +
+        (filas.length ? '<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Cliente</th><th class="der">Kilos</th><th class="der">Compró</th><th class="der">Pagó</th><th class="der">Debe</th></tr></thead><tbody>' +
+          filas.map((x) => '<tr><td data-label="Cliente" class="ancho"><strong>' + esc(x.n) + '</strong></td><td data-label="Kilos" class="der">' + num(x.kg) + ' kg</td><td data-label="Compró" class="der">' + money(x.val) + '</td><td data-label="Pagó" class="der">' + money(x.pagado) + '</td><td data-label="Debe" class="der ' + (x.saldo > 0 ? 'deuda' : '') + '"><strong>' + money(x.saldo) + '</strong></td></tr>').join('') + '</tbody></table></div>'
+          : '<p class="ayuda">Todavía no hay ventas de estas compras.</p>');
+    }
     if (tab === 'movimientos') {
       const rows = movimientos.map(m => '<tr><td>' + fdate(m.fecha) + '</td><td>' + esc(m.canal?.proveedor || 'Compra') + '</td><td>' + (m.tipo==='merma'?'Merma':'Baja') + '</td><td class="der">' + num(m.kilos) + ' kg</td><td>' + esc(m.motivo || m.observacion || '—') + '</td></tr>').join('');
       return '<h2>Mermas y bajas registradas</h2><div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Fecha</th><th>Proveedor</th><th>Tipo</th><th>Kilos</th><th>Motivo / observación</th></tr></thead><tbody>' + (rows || '<tr><td colspan="5">No hay movimientos registrados.</td></tr>') + '</tbody></table></div>';
