@@ -22,7 +22,7 @@ export async function render({ root }) {
     const b = e.target.closest('button');
     if (!b) return;
     if (b.hasAttribute('data-reintentar')) return cargar();
-    if (b.dataset.tab) { tab = b.dataset.tab; return pintar(); }
+    if (b.dataset.tab) { tab = b.dataset.tab; pintar(); if (b.hasAttribute('data-ir-tabs')) panel.querySelector('.canal-tabs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
     if (b.dataset.aplicar !== undefined) { leerFiltros(); return pintar(); }
     if (b.dataset.umbral !== undefined) return guardarUmbral();
     if (b.dataset.detalle) { const c = compras.find(x => x.compra_id === b.dataset.detalle); if (c) verDetalle(c); return; }
@@ -90,6 +90,32 @@ export async function render({ root }) {
       return !filtro.estado || (filtro.estado === 'deuda' ? st.deuda : st.key === filtro.estado);
     });
   }
+  function clientesDeben(lista) {
+    const canalDe = new Set(canales.filter((k) => lista.some((c) => c.compra_id === k.compra_id)).map((k) => k.canal_id));
+    const por = new Map();
+    itemsCanal.filter((x) => canalDe.has(x.canal_id)).forEach((x) => {
+      const v = ventasSaldo.find((y) => y.venta_id === x.venta_id); if (!v) return;
+      const d = por.get(v.cliente) || { kg: 0, val: 0, ventas: new Set() };
+      d.kg += Number(x.kilos || 0); d.val += Number(x.subtotal || 0); d.ventas.add(x.venta_id); por.set(v.cliente, d);
+    });
+    return [...por.entries()].map(([n, d]) => {
+      const vs = ventasSaldo.filter((v) => d.ventas.has(v.venta_id));
+      return { n, kg: d.kg, val: d.val, pagado: vs.reduce((t, v) => t + Number(v.pagado || 0), 0), saldo: vs.reduce((t, v) => t + Number(v.saldo || 0), 0) };
+    }).sort((x, y) => y.saldo - x.saldo || y.val - x.val);
+  }
+  function resumenBanner(lista) {
+    if (!lista.length) return '';
+    const sum = (k) => lista.reduce((t, c) => t + Number(c[k] || 0), 0);
+    const filas = clientesDeben(lista), deben = filas.filter((x) => x.saldo > 0), totDeben = deben.reduce((t, x) => t + x.saldo, 0);
+    const titulo = filtro.proveedor ? esc(filtro.proveedor) : 'Todas las compras mostradas';
+    const li = (t, v, cls) => '<div><span>' + t + '</span><strong class="' + (cls || '') + '">' + v + '</strong></div>';
+    return '<section class="canal-banner"><h2>Resumen · ' + titulo + ' <small>' + lista.length + ' compras</small></h2><div class="canal-banner-grid">' +
+      li('Comprado', num(sum('kilos_comprados')) + ' kg · ' + money(sum('costo_total'))) + li('Vendido', num(sum('kilos_vendidos')) + ' kg · ' + money(sum('ingreso_ventas'))) +
+      li('Pagado al proveedor', money(sum('pagado'))) + li('Falta pagar al proveedor', money(sum('saldo_pendiente')), sum('saldo_pendiente') > 0 ? 'deuda' : '') +
+      li('Ganancia de lo vendido', money(sum('utilidad_ventas')), sum('utilidad_ventas') < 0 ? 'deuda' : '') +
+      li('Clientes que me deben', deben.length + ' · ' + money(totDeben), totDeben > 0 ? 'deuda' : '') + '</div>' +
+      '<button type="button" class="btn btn-primario" data-tab="clientes" data-ir-tabs>Ver quién me debe</button></section>';
+  }
   function pintar() {
     const lista = filtradas();
     const sum = k => lista.reduce((a, c) => a + Number(c[k] || 0), 0);
@@ -109,6 +135,7 @@ export async function render({ root }) {
       ['|Todos','disponible|Disponible','parcial|Parcial','agotado|Agotado','deuda|Con deuda'].map(x => { const a=x.split('|'); return '<option value="' + a[0] + '" ' + (filtro.estado===a[0]?'selected':'') + '>' + a[1] + '</option>'; }).join('') +
       '</select></div><div class="canal-rango" data-rango ' + (filtro.periodo!=='rango'?'hidden':'') + '><div class="campo"><label>Desde</label><input type="date" data-desde value="' + esc(filtro.desde) + '"></div><div class="campo"><label>Hasta</label><input type="date" data-hasta value="' + esc(filtro.hasta) + '"></div></div><button class="btn btn-suave" data-aplicar type="button">Aplicar filtros</button></section>' +
       '<section class="canal-kpis"><article class="canal-kpi"><strong>' + num(kgDisp) + ' kg</strong><span>Kg disponibles</span></article><article class="canal-kpi"><strong>' + num(sum('kilos_vendidos')) + ' kg</strong><span>Kg vendidos</span></article><article class="canal-kpi"><strong>' + money(sum('costo_total')) + '</strong><span>Inversión en compras</span></article><article class="canal-kpi"><strong class="' + (sum('resultado_despues_perdidas')>=0?'ok':'deuda') + '">' + money(sum('resultado_despues_perdidas')) + '</strong><span>Resultado · ventas menos pérdidas</span></article></section>' +
+      resumenBanner(lista) +
       '<section class="canal-resumen"><article class="canal-bloque"><h2>Inventario</h2><dl><div><dt>Comprados</dt><dd>' + num(kgComprados) + ' kg</dd></div><div><dt>Vendidos</dt><dd>' + num(sum('kilos_vendidos')) + ' kg</dd></div><div><dt>Mermas</dt><dd>' + num(sum('kilos_merma')) + ' kg</dd></div><div><dt>Dados de baja</dt><dd>' + num(sum('kilos_baja')) + ' kg</dd></div><div><dt>Disponibles</dt><dd>' + num(kgDisp) + ' kg</dd></div></dl></article>' +
       '<article class="canal-bloque"><h2>Pagos a proveedores</h2><dl><div><dt>Pagado</dt><dd>' + money(sum('pagado')) + '</dd></div><div><dt>Pendiente por pagar</dt><dd class="' + (sum('saldo_pendiente')>0?'deuda':'') + '">' + money(sum('saldo_pendiente')) + '</dd></div><div><dt>Compras con deuda</dt><dd>' + lista.filter(c=>Number(c.saldo_pendiente)>0).length + '</dd></div></dl></article>' +
       '<article class="canal-bloque"><h2>Rentabilidad</h2><dl><div><dt>Ingresos por ventas</dt><dd>' + money(sum('ingreso_ventas')) + '</dd></div><div><dt>Margen de kilos vendidos</dt><dd>' + money(sum('utilidad_ventas')) + '</dd></div><div><dt>Costo de mermas y bajas</dt><dd class="deuda">' + money(sum('costo_perdidas')) + '</dd></div><div><dt>Merma sobre comprado</dt><dd>' + num(pctMerma) + '%</dd></div></dl>' +
@@ -121,18 +148,7 @@ export async function render({ root }) {
     if (tab === 'compras') return '<p class="ayuda">Selecciona “Ver detalle” en una compra para consultar canales, pagos y movimientos.</p>';
     if (tab === 'clientes') {
       const lista = filtradas();
-      const canalDe = new Map(); canales.forEach((k) => { if (lista.some((c) => c.compra_id === k.compra_id)) canalDe.set(k.canal_id, k); });
-      const its = itemsCanal.filter((x) => canalDe.has(x.canal_id));
-      const por = new Map();
-      its.forEach((x) => {
-        const v = ventasSaldo.find((y) => y.venta_id === x.venta_id); if (!v) return;
-        const d = por.get(v.cliente) || { kg: 0, val: 0, ventas: new Set() };
-        d.kg += Number(x.kilos || 0); d.val += Number(x.subtotal || 0); d.ventas.add(x.venta_id); por.set(v.cliente, d);
-      });
-      const filas = [...por.entries()].map(([n, d]) => {
-        const vs = ventasSaldo.filter((v) => d.ventas.has(v.venta_id));
-        return { n, kg: d.kg, val: d.val, pagado: vs.reduce((a, v) => a + Number(v.pagado || 0), 0), saldo: vs.reduce((a, v) => a + Number(v.saldo || 0), 0) };
-      }).sort((a, b) => b.saldo - a.saldo || b.val - a.val);
+      const filas = clientesDeben(lista);
       const quien = filtro.proveedor ? 'de ' + esc(filtro.proveedor) : 'de las compras filtradas';
       const deben = filas.filter((x) => x.saldo > 0);
       const totDeben = deben.reduce((a, x) => a + x.saldo, 0);
