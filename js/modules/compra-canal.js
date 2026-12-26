@@ -90,18 +90,24 @@ export async function render({ root }) {
       return !filtro.estado || (filtro.estado === 'deuda' ? st.deuda : st.key === filtro.estado);
     });
   }
+  /* Por cliente: lo que compró de estas compras y la parte proporcional pagada y pendiente de cada venta
+     (si una venta mezcla carne de otro lote o compra, solo cuenta lo que corresponde a estas compras). */
   function clientesDeben(lista) {
     const canalDe = new Set(canales.filter((k) => lista.some((c) => c.compra_id === k.compra_id)).map((k) => k.canal_id));
     const por = new Map();
+    const subPorVenta = new Map();
     itemsCanal.filter((x) => canalDe.has(x.canal_id)).forEach((x) => {
       const v = ventasSaldo.find((y) => y.venta_id === x.venta_id); if (!v) return;
-      const d = por.get(v.cliente) || { kg: 0, val: 0, ventas: new Set() };
-      d.kg += Number(x.kilos || 0); d.val += Number(x.subtotal || 0); d.ventas.add(x.venta_id); por.set(v.cliente, d);
+      const d = por.get(v.cliente) || { kg: 0, val: 0, pagado: 0, saldo: 0 };
+      d.kg += Number(x.kilos || 0); d.val += Number(x.subtotal || 0); por.set(v.cliente, d);
+      subPorVenta.set(x.venta_id, (subPorVenta.get(x.venta_id) || 0) + Number(x.subtotal || 0));
     });
-    return [...por.entries()].map(([n, d]) => {
-      const vs = ventasSaldo.filter((v) => d.ventas.has(v.venta_id));
-      return { n, kg: d.kg, val: d.val, pagado: vs.reduce((t, v) => t + Number(v.pagado || 0), 0), saldo: vs.reduce((t, v) => t + Number(v.saldo || 0), 0) };
-    }).sort((x, y) => y.saldo - x.saldo || y.val - x.val);
+    subPorVenta.forEach((sub, id) => {
+      const v = ventasSaldo.find((y) => y.venta_id === id); const tot = Number(v.total);
+      const r = tot > 0 ? Math.min(1, sub / tot) : 0;
+      const d = por.get(v.cliente); d.pagado += Number(v.pagado || 0) * r; d.saldo += Number(v.saldo || 0) * r;
+    });
+    return [...por.entries()].map(([n, d]) => ({ n, kg: d.kg, val: d.val, pagado: Math.round(d.pagado), saldo: Math.round(d.saldo) })).sort((x, y) => y.saldo - x.saldo || y.val - x.val);
   }
   function resumenBanner(lista) {
     if (!lista.length) return '';
@@ -153,7 +159,7 @@ export async function render({ root }) {
       const deben = filas.filter((x) => x.saldo > 0);
       const totDeben = deben.reduce((a, x) => a + x.saldo, 0);
       return '<h2>Quién me debe ' + quien + '</h2><p class="ayuda">Arriba elige el Proveedor y, en Periodo, «Todo» para ver todas sus compras. ' +
-        (deben.length ? '<strong>' + deben.length + ' clientes deben ' + money(totDeben) + '</strong>.' : 'Nadie debe por estas compras.') + ' «Pagó» y «Debe» cuentan la venta completa del cliente.</p>' +
+        (deben.length ? '<strong>' + deben.length + ' clientes deben ' + money(totDeben) + '</strong>.' : 'Nadie debe por estas compras.') + ' «Pagó» y «Debe» cuentan solo la parte de estas compras: si el cliente llevó carne de otro lote en la misma venta, esa parte no se suma.</p>' +
         (filas.length ? '<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Cliente</th><th class="der">Kilos</th><th class="der">Compró</th><th class="der">Pagó</th><th class="der">Debe</th></tr></thead><tbody>' +
           filas.map((x) => '<tr><td data-label="Cliente" class="ancho"><strong>' + esc(x.n) + '</strong></td><td data-label="Kilos" class="der">' + num(x.kg) + ' kg</td><td data-label="Compró" class="der">' + money(x.val) + '</td><td data-label="Pagó" class="der">' + money(x.pagado) + '</td><td data-label="Debe" class="der ' + (x.saldo > 0 ? 'deuda' : '') + '"><strong>' + money(x.saldo) + '</strong></td></tr>').join('') + '</tbody></table></div>'
           : '<p class="ayuda">Todavía no hay ventas de estas compras.</p>');
@@ -214,10 +220,11 @@ export async function render({ root }) {
       items.forEach((x) => { const v = ventas.find((y) => y.venta_id === x.venta_id); if (!v) return; const k = v.cliente; (porCli[k] = porCli[k] || { kg: 0, val: 0, ids: new Set() }); porCli[k].kg += Number(x.kilos || 0); porCli[k].val += Number(x.subtotal || 0); porCli[k].ids.add(v.venta_id); });
       const filasCli = Object.entries(porCli).map(([n, d]) => {
         const vs = ventas.filter((v) => d.ids.has(v.venta_id));
-        const pagado = vs.reduce((a, v) => a + Number(v.pagado || 0), 0), saldo = vs.reduce((a, v) => a + Number(v.saldo || 0), 0);
+        const frac = (v) => { const sub = items.filter((x) => x.venta_id === v.venta_id).reduce((t, x) => t + Number(x.subtotal || 0), 0); return Number(v.total) > 0 ? Math.min(1, sub / Number(v.total)) : 0; };
+        const pagado = Math.round(vs.reduce((a, v) => a + Number(v.pagado || 0) * frac(v), 0)), saldo = Math.round(vs.reduce((a, v) => a + Number(v.saldo || 0) * frac(v), 0));
         return { n, kg: d.kg, val: d.val, pagado, saldo };
       }).sort((a, b) => b.val - a.val).map((x) => '<tr><td data-label="Cliente" class="ancho"><strong>' + esc(x.n) + '</strong></td><td data-label="Kilos" class="der">' + num(x.kg) + ' kg</td><td data-label="Comprado" class="der">' + money(x.val) + '</td><td data-label="Pagó" class="der">' + money(x.pagado) + '</td><td data-label="Debe" class="der ' + (x.saldo > 0 ? 'deuda' : '') + '">' + money(x.saldo) + '</td></tr>').join('');
-      const clientesTab = filasCli ? '<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Cliente</th><th class="der">Kilos</th><th class="der">Compró</th><th class="der">Pagó</th><th class="der">Debe</th></tr></thead><tbody>' + filasCli + '</tbody></table></div><p class="ayuda">Pagó y Debe cuentan la venta completa del cliente.</p>' : '<p class="ayuda">Todavía no hay clientes con ventas de esta compra.</p>';
+      const clientesTab = filasCli ? '<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Cliente</th><th class="der">Kilos</th><th class="der">Compró</th><th class="der">Pagó</th><th class="der">Debe</th></tr></thead><tbody>' + filasCli + '</tbody></table></div><p class="ayuda">Pagó y Debe cuentan solo la parte de esta compra.</p>' : '<p class="ayuda">Todavía no hay clientes con ventas de esta compra.</p>';
       const pagosTab = '<h3>Pagos al proveedor</h3>' + (ps.length ? '<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Fecha</th><th>Método</th><th class="der">Valor</th><th>Observación</th></tr></thead><tbody>' + ps.map((p) => '<tr><td data-label="Fecha">' + fdate(p.fecha) + '</td><td data-label="Método">' + esc(p.metodo || '—') + '</td><td data-label="Valor" class="der">' + money(p.monto) + '</td><td data-label="Observación">' + esc(p.observacion || '—') + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="ayuda">Todavía no hay pagos.</p>') +
         '<h3>Mermas y bajas</h3>' + (ms.length ? '<div class="tabla-wrap"><table class="tabla ancha"><thead><tr><th>Fecha</th><th>Tipo</th><th class="der">Kilos</th><th>Motivo</th></tr></thead><tbody>' + ms.map((x) => '<tr><td data-label="Fecha">' + fdate(x.fecha) + '</td><td data-label="Tipo">' + (x.tipo === 'merma' ? 'Merma' : 'Baja') + '</td><td data-label="Kilos" class="der">' + num(x.kilos) + ' kg</td><td data-label="Motivo">' + esc(x.motivo || x.observacion || '—') + '</td></tr>').join('') + '</tbody></table></div>' : '<p class="ayuda">No hay mermas ni bajas.</p>');
       const TABS = [['resumen', 'Resumen', resumen], ['ventas', 'Ventas (' + ventas.length + ')', ventasTab], ['clientes', 'Clientes', clientesTab], ['pagos', 'Pagos y pérdidas', pagosTab]];
