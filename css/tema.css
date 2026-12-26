@@ -209,3 +209,9 @@ a.pg-kpi:hover { transform: translateY(-2px); box-shadow: var(--sombra-alta); }
 .liq-nota { margin: 1rem 0; padding: .85rem 1rem; border-left: 4px solid var(--c-aten); background: #FFF8E8; border-radius: 10px; font-size: .92rem; color: #33405A; }
 .liq-nota p { margin: 0 0 .4rem; } .liq-nota ul { margin: 0; padding-left: 1.1rem; display: grid; gap: .35rem; }
 .acciones-costos { display: grid; gap: .4rem; margin-top: 1rem; } .acciones-costos small { color: #5B6B85; }
+.canal-banner { margin: 1rem 0; padding: 1rem 1.1rem; background: #fff; border: 1px solid var(--linea); border-left: 5px solid var(--c-aten, #E4566F); border-radius: 14px; display: grid; gap: .8rem; }
+.canal-banner h2 { margin: 0; font-size: 1.15rem; } .canal-banner h2 small { font-weight: 500; color: #5B6B85; font-size: .85rem; }
+.canal-banner-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: .6rem; }
+.canal-banner-grid > div { display: grid; gap: .15rem; padding: .6rem .75rem; background: #F6F8FB; border-radius: 10px; }
+.canal-banner-grid span { color: #5B6B85; font-size: .82rem; } .canal-banner-grid strong { font-size: 1.05rem; overflow-wrap: anywhere; }
+.canal-banner .btn { justify-self: start; }
